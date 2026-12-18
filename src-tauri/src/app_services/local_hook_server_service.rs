@@ -12,6 +12,7 @@ use crate::app_services::device_runtime_registry::DeviceRuntimeRegistry;
 use crate::app_services::inbound_event_service::{
     InboundEventOrigin, InboundEventService, SubmitRelayEventRequest, SubmitRelayEventResult,
 };
+use crate::app_services::mascot_event_service::MascotEventService;
 use crate::app_services::output_executor::{
     NativeLocalOutputExecutor, NativeOutputExecutor, NativeWebhookExecutor, NoopOutputExecutor,
     OutputExecutor,
@@ -144,7 +145,8 @@ impl AsyncHookOutputWork {
                                 output_type,
                                 crate::core::profiles::HardwareOutputType::SystemNotification
                                     | crate::core::profiles::HardwareOutputType::Sound
-                                    | crate::core::profiles::HardwareOutputType::DesktopNotice
+                                    | crate::core::profiles::HardwareOutputType::DesktopPet
+            | crate::core::profiles::HardwareOutputType::DesktopNotice
                             )
                         },
                     );
@@ -384,6 +386,7 @@ fn required_output_kinds_for_result(result: &SubmitRelayEventResult) -> Vec<Asyn
             crate::core::profiles::HardwareOutputType::Webhook => has_webhook = true,
             crate::core::profiles::HardwareOutputType::SystemNotification
             | crate::core::profiles::HardwareOutputType::Sound
+            | crate::core::profiles::HardwareOutputType::DesktopPet
             | crate::core::profiles::HardwareOutputType::DesktopNotice => has_local = true,
             crate::core::profiles::HardwareOutputType::Custom => {
                 tracing::warn!("custom output is not supported by async hook output queues");
@@ -496,6 +499,7 @@ impl LocalHookServerService {
         _output_executor: Arc<Mutex<NativeOutputExecutor>>,
         device_runtime_registry: Arc<Mutex<DeviceRuntimeRegistry>>,
         runtime_monitor: Arc<Mutex<RuntimeMonitorService>>,
+        mascot_event_service: Arc<Mutex<MascotEventService>>,
     ) {
         let bind_address = format!("127.0.0.1:{port}");
         thread::spawn(move || {
@@ -599,6 +603,12 @@ impl LocalHookServerService {
                 let debug_entry_id = prepared.debug_entry_id;
                 let mut response = prepared.response;
                 if let Some(work) = work {
+                    RelayEventPipelineService::publish_mascot_intent(
+                        &mascot_event_service,
+                        &work.request,
+                        &work.result,
+                        &current_local_rfc3339_timestamp(),
+                    );
                     let work_debug_entry_id = work.debug_entry_id().to_string();
                     if let Err(work) = work_queue.enqueue(work) {
                         tracing::warn!(
@@ -1100,6 +1110,7 @@ mod tests {
             id: "agent-started-notification-http-test".to_string(),
             internal_event: "agent.started".to_string(),
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: HardwareOutputType::SystemNotification,
                 channel_actions: Vec::new(),
                 duration_ms: None,

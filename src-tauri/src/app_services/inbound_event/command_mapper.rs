@@ -7,6 +7,7 @@ pub(crate) fn hardware_rule_to_notice_command(
     let text = match rule.output.output_type {
         HardwareOutputType::SystemNotification => system_notification_text(rule),
         HardwareOutputType::Webhook => "Webhook output queued".to_string(),
+        HardwareOutputType::DesktopPet => "桌宠通知".to_string(),
         HardwareOutputType::Sound => "Sound output queued".to_string(),
         HardwareOutputType::DeviceChannel => device_channel_text(rule),
         output_type => format!("Unsupported output type: {output_type:?}"),
@@ -64,6 +65,7 @@ mod tests {
             id: "agent-started-device-channel-test".to_string(),
             internal_event: "agent.started".to_string(),
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: HardwareOutputType::DeviceChannel,
                 channel_actions: vec![DeviceChannelRuleAction {
                     id: "a1".to_string(),

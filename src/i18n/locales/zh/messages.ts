@@ -1,4 +1,7 @@
+import { pet } from './pet';
+
 export const zhMessages = {
+  pet,
   nav: {
     ariaLabel: '主导航',
     setup: '接入配置',
@@ -86,6 +89,10 @@ export const zhMessages = {
       delete: '删除当前实例',
       deleteSuccessTitle: '删除成功',
       deleteSuccessDescription: '桌面提示实例「{{name}}」已删除。',
+      targetMonitor: '目标显示器',
+      primaryMonitorDefault: '主显示器（默认）',
+      primaryMonitorName: '{{name}}（主显示器）',
+      unavailableMonitorFallback: '{{name}}（不可用，临时使用主显示器）',
       edgeSelection: '显示边',
       edgeThickness: '灯条宽度',
       edgeInset: '边缘内缩',
@@ -650,6 +657,7 @@ export const zhMessages = {
       outputGroups: {
         local: '本地输出',
         webhook: 'Webhook 输出',
+        'desktop-pet': '桌宠通知',
         'desktop-notice': '桌面提示输出',
         device: '设备输出',
         plan: '输出计划',
@@ -1051,6 +1059,7 @@ export const zhMessages = {
       deviceChannel: '设备通道',
       display: '设备屏幕',
       buzzer: '蜂鸣器',
+      desktopPet: '桌宠通知',
       desktopNotice: '桌面提示',
     },
     outputs: {
@@ -1416,8 +1425,7 @@ export const zhMessages = {
       threshold: '阈值',
       thresholdHint: '黑白模式下更小的阈值会保留更多亮点，更大的阈值会收紧边缘。',
       alphaThreshold: '透明判定阈值',
-      alphaThresholdHint:
-        'Alpha 低于该值的像素按透明背景处理。提高数值可减少抗锯齿边缘毛边。',
+      alphaThresholdHint: 'Alpha 低于该值的像素按透明背景处理。提高数值可减少抗锯齿边缘毛边。',
       contrast: '对比度',
       contrastHint: '提高对比度会拉开明暗差异，降低对比度会让结果更柔和。',
       brightness: '亮度',
@@ -3001,7 +3009,9 @@ export const zhMessages = {
       webhookDescription: 'HTTP 回调推送到指定 URL',
       sound: '提示音',
       soundDescription: '播放系统提示音或自定义音频',
+      desktopPet: '桌宠通知',
       desktopNotice: '桌面提示',
+      desktopPetDescription: '让桌宠播放指定动作和表情',
       desktopNoticeDescription: '在电脑桌面显示置顶的本地视觉提示',
       custom: '自定义',
       customDescription: '自定义输出配置',

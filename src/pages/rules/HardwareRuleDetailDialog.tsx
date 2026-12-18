@@ -1,3 +1,4 @@
+import {PetOutputFields} from '../desktop-pet/PetReactionFields';
 import { useEffect, useState } from 'react';
 import { HardwareRule } from '../../api/tauriApi';
 import type { DesktopNoticeInstance } from '@/domain/desktopNotice';
@@ -125,6 +126,8 @@ export function HardwareRuleDetailDialog({
               output={draftRule.output}
               onChange={(output) => setDraftRule((current) => ({ ...current, output }))}
             />
+          ) : draftRule.output.type === 'desktop-pet' ? (
+            <PetOutputFields internalEvent={draftRule.internalEvent} duration={draftRule.output.durationMs} onDuration={durationMs=>setDraftRule(current=>({...current,output:{...current.output,durationMs}}))} value={draftRule.output.petReaction} change={petReaction=>setDraftRule(current=>({...current,output:{...current.output,petReaction}}))}/>
           ) : draftRule.output.type === 'desktop-notice' ? (
             <DesktopNoticeOutputFields
               output={draftRule.output}

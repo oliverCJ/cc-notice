@@ -7,6 +7,7 @@ use crate::app_services::inbound_event_service::{
     InboundEventOrigin, InboundEventService, SubmitRelayEventEnvelope, SubmitRelayEventRequest,
     SubmitRelayEventResult,
 };
+use crate::app_services::mascot_event_service::MascotEventService;
 use crate::app_services::output_executor::{OutputExecutionReport, OutputExecutor};
 use crate::app_services::output_plan_service::{OutputPlanService, OutputTemplateContext};
 use crate::app_services::runtime_monitor::{
@@ -19,6 +20,36 @@ use crate::core::profiles::{HardwareOutputType, NoticeProfile};
 pub struct RelayEventPipelineService;
 
 impl RelayEventPipelineService {
+    pub fn publish_mascot_intent(
+        mascot_service: &Arc<Mutex<MascotEventService>>,
+        request: &SubmitRelayEventRequest,
+        result: &SubmitRelayEventResult,
+        now: &str,
+    ) {
+        // 仅已启用且命中的输出规则可触发常驻桌宠。
+        if result.pet_reaction.is_none() {
+            return;
+        }
+        let internal_event = result.internal_event.as_str();
+        let mut intent = MascotEventService::intent_from_relay(request, internal_event);
+        let Some(output) = result
+            .outputs
+            .iter()
+            .find(|o| o.output_type == HardwareOutputType::DesktopPet)
+        else {
+            return;
+        };
+        intent.duration_ms = output.command.duration_ms;
+        intent.pet_reaction = result.pet_reaction.clone();
+        match mascot_service.lock() {
+            Ok(mut service) => {
+                let outcome = service.play_action(intent, now);
+                tracing::debug!(?outcome, internal_event, "mascot intent published");
+            }
+            Err(error) => tracing::warn!("mascot event service lock failed: {error}"),
+        }
+    }
+
     pub fn submit(
         inbound_service: &mut InboundEventService,
         output_executor: &mut dyn OutputExecutor,
@@ -410,6 +441,7 @@ pub fn output_type_label(output_type: HardwareOutputType) -> &'static str {
         HardwareOutputType::SystemNotification => "system-notification",
         HardwareOutputType::Webhook => "webhook",
         HardwareOutputType::Sound => "sound",
+        HardwareOutputType::DesktopPet => "desktop-pet",
         HardwareOutputType::DesktopNotice => "desktop-notice",
         HardwareOutputType::Custom => "custom",
     }

@@ -238,3 +238,8 @@ describe('AiEventMappingPanel', () => {
     expect(onChange.mock.calls[0][0]).not.toHaveProperty('enabledHookEvents');
   });
 });
+
+test('keeps the hook mapping row free of output controls',()=>{
+ render(<AiEventMappingPanel mappings={mappings} hardwareRules={[]} enabledHookEvents={hookCatalog} hookCatalog={hookCatalog} internalEvents={internalEvents} onChange={vi.fn()}/>);
+ expect(screen.queryByLabelText('桌宠响应')).toBeNull();
+});

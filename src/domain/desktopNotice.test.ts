@@ -9,7 +9,7 @@ import {
   normalizeDesktopMascotPlaybackWindowMs,
   recommendedDesktopNoticeDirection,
   validateDesktopNoticeRuleConfig,
-  validateDesktopNoticeInstance
+  validateDesktopNoticeInstance,
 } from './desktopNotice';
 
 describe('desktopNotice domain', () => {
@@ -21,13 +21,27 @@ describe('desktopNotice domain', () => {
     expect(instance.edgeLightbar).toBeNull();
   });
 
+  test('new edge lightbar defaults to the primary monitor sentinel', () => {
+    const instance = createDefaultEdgeLightbarInstance();
+
+    expect(instance.edgeLightbar?.targetMonitorId).toBeNull();
+  });
+
+  test('monitor target exists only on edge lightbar settings', () => {
+    const custom = createDefaultDesktopNoticeInstance();
+    const mascot = createDefaultMascotInstance();
+
+    expect(custom.customLightbar).not.toHaveProperty('targetMonitorId');
+    expect(mascot.mascot).not.toHaveProperty('targetMonitorId');
+  });
+
   test('validates edge lightbar requires at least one edge', () => {
     const instance = createDefaultEdgeLightbarInstance();
     instance.edgeLightbar = { ...instance.edgeLightbar!, enabledEdges: [] };
 
     expect(validateDesktopNoticeInstance(instance)).toEqual({
       valid: false,
-      code: 'DESKTOP_NOTICE_INVALID_EDGE_LIGHTBAR'
+      code: 'DESKTOP_NOTICE_INVALID_EDGE_LIGHTBAR',
     });
   });
 
@@ -60,7 +74,7 @@ describe('desktopNotice domain', () => {
       bubbleEnabled: false,
       bubblePlacement: 'top-right',
       bubbleFontSizePx: 14,
-      bubbleFontId: 'soft-handwriting'
+      bubbleFontId: 'soft-handwriting',
     });
     expect(validateDesktopNoticeInstance(instance)).toEqual({ valid: true });
   });
@@ -71,7 +85,7 @@ describe('desktopNotice domain', () => {
 
     expect(validateDesktopNoticeInstance(instance)).toEqual({
       valid: false,
-      code: 'DESKTOP_MASCOT_ASSET_PACK_NOT_FOUND'
+      code: 'DESKTOP_MASCOT_ASSET_PACK_NOT_FOUND',
     });
   });
 
@@ -81,7 +95,7 @@ describe('desktopNotice domain', () => {
 
     expect(
       validateDesktopNoticeInstance(instance, {
-        mascotAssetPackIds: ['my-mascot']
+        mascotAssetPackIds: ['my-mascot'],
       })
     ).toEqual({ valid: true });
   });
@@ -100,11 +114,11 @@ describe('desktopNotice domain', () => {
   test('keeps lightbar dimensions aligned with direction', () => {
     expect(desktopNoticeSizeForDirection({ width: 720, height: 32 }, 'vertical')).toEqual({
       width: 32,
-      height: 720
+      height: 720,
     });
     expect(desktopNoticeSizeForDirection({ width: 32, height: 720 }, 'horizontal')).toEqual({
       width: 720,
-      height: 32
+      height: 32,
     });
   });
 
@@ -113,7 +127,7 @@ describe('desktopNotice domain', () => {
     instance.customLightbar = {
       ...instance.customLightbar!,
       direction: 'vertical',
-      size: { width: 10, height: 10 }
+      size: { width: 10, height: 10 },
     };
 
     expect(validateDesktopNoticeInstance(instance)).toEqual({ valid: true });
@@ -125,7 +139,7 @@ describe('desktopNotice domain', () => {
 
     expect(validateDesktopNoticeInstance(instance)).toEqual({
       valid: false,
-      code: 'DESKTOP_NOTICE_INVALID_CORNER_RADIUS'
+      code: 'DESKTOP_NOTICE_INVALID_CORNER_RADIUS',
     });
   });
 
@@ -135,11 +149,11 @@ describe('desktopNotice domain', () => {
         targetIds: ['notice-main'],
         colorMode: 'solid',
         colors: [{ color: 'red', position: 0 }],
-        durationMs: 3000
+        durationMs: 3000,
       })
     ).toEqual({
       valid: false,
-      code: 'DESKTOP_NOTICE_INVALID_COLOR'
+      code: 'DESKTOP_NOTICE_INVALID_COLOR',
     });
   });
 
@@ -149,7 +163,7 @@ describe('desktopNotice domain', () => {
 
     expect(validateDesktopNoticeInstance(instance)).toEqual({
       valid: false,
-      code: 'DESKTOP_NOTICE_INVALID_OPACITY'
+      code: 'DESKTOP_NOTICE_INVALID_OPACITY',
     });
   });
 
@@ -160,7 +174,7 @@ describe('desktopNotice domain', () => {
         colorMode: 'solid',
         colors: [{ color: '#22C55E', position: 0 }],
         durationMs: 3000,
-        breathingPeriodMs: 1600
+        breathingPeriodMs: 1600,
       })
     ).toEqual({ valid: true });
   });
@@ -172,7 +186,7 @@ describe('desktopNotice domain', () => {
         colorMode: 'solid',
         colors: [{ color: '#22C55E', position: 0 }],
         durationMs: 3000,
-        breathingPeriodMs: 200
+        breathingPeriodMs: 200,
       })
     ).toEqual({ valid: false, code: 'DESKTOP_NOTICE_INVALID_STATE_EFFECT' });
   });

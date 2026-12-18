@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { Download, Eye, EyeOff, HelpCircle, Monitor, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
-import { getDesktopMascotAssetPacks } from '@/api/tauriApi';
+import {
+  Download,
+  Eye,
+  EyeOff,
+  HelpCircle,
+  Monitor,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+} from 'lucide-react';
+import {
+  getDesktopMascotAssetPacks,
+  getDesktopNoticeMonitors,
+  type DesktopNoticeMonitorView,
+} from '@/api/tauriApi';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -10,7 +24,7 @@ import {
   DialogDescription,
   DialogFooter,
   DialogHeader,
-  DialogTitle
+  DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,7 +33,7 @@ import {
   SelectContent,
   SelectItem,
   SelectTrigger,
-  SelectValue
+  SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
@@ -35,7 +49,7 @@ import {
   CustomMascotDiagnostic,
   DesktopMascotRuntimePack,
   desktopMascotBubbleFontOptions,
-  selectableMascotPacks
+  selectableMascotPacks,
 } from '@/domain/desktopMascot';
 import { buildCustomMascotDiagnosticGroups } from '@/domain/desktopMascotDiagnostics';
 import {
@@ -55,7 +69,7 @@ import {
   DesktopNoticePresetPosition,
   DesktopNoticeScreenEdge,
   recommendedDesktopNoticeDirection,
-  validateDesktopNoticeInstance
+  validateDesktopNoticeInstance,
 } from '@/domain/desktopNotice';
 import { useI18n } from '@/i18n';
 import customMascotTemplateUrl from '@/assets/desktop-mascots/custom-gif-template.zip?url';
@@ -63,6 +77,7 @@ import customMascotTemplateUrl from '@/assets/desktop-mascots/custom-gif-templat
 const DESKTOP_NOTICE_WINDOW_BOUNDS_CHANGED_EVENT =
   'cc-notice://desktop-notice-window-bounds-changed';
 const DELETE_ERROR_AUTO_DISMISS_MS = 5000;
+const PRIMARY_MONITOR_VALUE = '__primary__';
 
 type DesktopNoticeWindowBoundsChangedPayload = {
   instanceId: string;
@@ -92,31 +107,31 @@ const presetPositionOptions: Array<{ value: DesktopNoticePresetPosition; label: 
   { value: 'bottom-left', label: '左下角' },
   { value: 'bottom-right', label: '右下角' },
   { value: 'center', label: '屏幕居中' },
-  { value: 'custom', label: '自定义位置' }
+  { value: 'custom', label: '自定义位置' },
 ];
 
 const idleBehaviorOptions: Array<{ value: DesktopNoticeIdleBehavior; labelKey: string }> = [
   { value: 'hidden', labelKey: 'desktopNotice.instance.idleBehaviorHidden' },
   { value: 'dim-placeholder', labelKey: 'desktopNotice.instance.idleBehaviorDimPlaceholder' },
-  { value: 'keep-last', labelKey: 'desktopNotice.instance.idleBehaviorKeepLast' }
+  { value: 'keep-last', labelKey: 'desktopNotice.instance.idleBehaviorKeepLast' },
 ];
 
 const mascotIdleBehaviorOptions: Array<{ value: DesktopNoticeIdleBehavior; labelKey: string }> = [
   { value: 'hidden', labelKey: 'desktopNotice.instance.idleBehaviorHidden' },
-  { value: 'dim-placeholder', labelKey: 'desktopNotice.instance.mascotIdleBehaviorResident' }
+  { value: 'dim-placeholder', labelKey: 'desktopNotice.instance.mascotIdleBehaviorResident' },
 ];
 
 const variantOptions: Array<{ value: DesktopNoticeVariant; labelKey: string }> = [
   { value: 'custom-lightbar', labelKey: 'desktopNotice.instance.variants.customLightbar' },
   { value: 'edge-lightbar', labelKey: 'desktopNotice.instance.variants.edgeLightbar' },
-  { value: 'mascot', labelKey: 'desktopNotice.instance.variants.mascot' }
+  { value: 'mascot', labelKey: 'desktopNotice.instance.variants.mascot' },
 ];
 
 const screenEdgeOptions: Array<{ value: DesktopNoticeScreenEdge; labelKey: string }> = [
   { value: 'top', labelKey: 'desktopNotice.instance.edges.top' },
   { value: 'bottom', labelKey: 'desktopNotice.instance.edges.bottom' },
   { value: 'left', labelKey: 'desktopNotice.instance.edges.left' },
-  { value: 'right', labelKey: 'desktopNotice.instance.edges.right' }
+  { value: 'right', labelKey: 'desktopNotice.instance.edges.right' },
 ];
 
 const mascotBubblePlacementOptions: Array<{
@@ -125,7 +140,7 @@ const mascotBubblePlacementOptions: Array<{
 }> = [
   { value: 'top', labelKey: 'desktopNotice.mascot.bubblePlacements.top' },
   { value: 'top-left', labelKey: 'desktopNotice.mascot.bubblePlacements.topLeft' },
-  { value: 'top-right', labelKey: 'desktopNotice.mascot.bubblePlacements.topRight' }
+  { value: 'top-right', labelKey: 'desktopNotice.mascot.bubblePlacements.topRight' },
 ];
 
 export function DesktopNoticeInstanceLibrary({
@@ -134,7 +149,7 @@ export function DesktopNoticeInstanceLibrary({
   onDeleteInstance,
   onPreviewInstance,
   onHidePreview,
-  onSaveWindowBounds
+  onSaveWindowBounds,
 }: DesktopNoticeInstanceLibraryProps) {
   const t = useI18n();
   const { toast } = useToast();
@@ -145,10 +160,15 @@ export function DesktopNoticeInstanceLibrary({
   const [previewVisibleIds, setPreviewVisibleIds] = useState<Set<string>>(() => new Set());
   const [pendingVariant, setPendingVariant] = useState<DesktopNoticeVariant | null>(null);
   const [customMascotPacks, setCustomMascotPacks] = useState<DesktopMascotRuntimePack[]>([]);
-  const [customMascotDiagnostics, setCustomMascotDiagnostics] = useState<CustomMascotDiagnostic[]>([]);
+  const [customMascotDiagnostics, setCustomMascotDiagnostics] = useState<CustomMascotDiagnostic[]>(
+    []
+  );
   const [customMascotRootDir, setCustomMascotRootDir] = useState<string>('');
   const [customMascotScanError, setCustomMascotScanError] = useState<string | null>(null);
   const [customMascotScanning, setCustomMascotScanning] = useState(false);
+  const [desktopNoticeMonitors, setDesktopNoticeMonitors] = useState<DesktopNoticeMonitorView[]>(
+    []
+  );
   const [boundsSaveRequest, setBoundsSaveRequest] = useState<{
     instanceId: string;
     version: number;
@@ -161,7 +181,7 @@ export function DesktopNoticeInstanceLibrary({
   );
   const desktopNoticeValidationOptions = useMemo(
     () => ({
-      mascotAssetPackIds: customMascotPacks.map((pack) => pack.id)
+      mascotAssetPackIds: customMascotPacks.map((pack) => pack.id),
     }),
     [customMascotPacks]
   );
@@ -188,6 +208,21 @@ export function DesktopNoticeInstanceLibrary({
   useEffect(() => {
     void refreshCustomMascotPacks();
   }, []);
+
+  useEffect(() => {
+    if (draftInstance?.variant !== 'edge-lightbar') return;
+    let disposed = false;
+    void getDesktopNoticeMonitors()
+      .then((monitors) => {
+        if (!disposed) setDesktopNoticeMonitors(monitors);
+      })
+      .catch((error) => {
+        if (!disposed) setFormError(toErrorMessage(error));
+      });
+    return () => {
+      disposed = true;
+    };
+  }, [draftInstance?.variant]);
 
   async function refreshCustomMascotPacks() {
     setCustomMascotScanning(true);
@@ -268,7 +303,7 @@ export function DesktopNoticeInstanceLibrary({
     }
     if (position === 'custom') {
       handleCustomLightbarPatch({
-        presetPosition: position
+        presetPosition: position,
       });
       return;
     }
@@ -278,7 +313,7 @@ export function DesktopNoticeInstanceLibrary({
       presetPosition: position,
       direction,
       size: desktopNoticeSizeForDirection(current.size, direction),
-      boundsOverride: null
+      boundsOverride: null,
     });
   }
 
@@ -290,22 +325,22 @@ export function DesktopNoticeInstanceLibrary({
     if (draftInstance.variant === 'edge-lightbar') {
       handlePatch({
         idleBehavior: defaults.idleBehavior,
-        edgeLightbar: createDefaultEdgeLightbarSettings()
+        edgeLightbar: createDefaultEdgeLightbarSettings(),
       });
     } else if (draftInstance.variant === 'mascot') {
       handlePatch({
         idleBehavior: defaults.idleBehavior,
-        mascot: createDefaultMascotSettings()
+        mascot: createDefaultMascotSettings(),
       });
     } else {
       handlePatch({
         idleBehavior: defaults.idleBehavior,
-        customLightbar: createDefaultCustomLightbarSettings()
+        customLightbar: createDefaultCustomLightbarSettings(),
       });
     }
     toast({
       title: t('desktopNotice.instance.resetSuccessTitle'),
-      description: t('desktopNotice.instance.resetSuccessDescription')
+      description: t('desktopNotice.instance.resetSuccessDescription'),
     });
   }
 
@@ -326,14 +361,14 @@ export function DesktopNoticeInstanceLibrary({
       const savedName = draftInstance.name.trim();
       await onSaveInstance({
         ...normalizeInstanceForSave(draftInstance),
-        name: savedName
+        name: savedName,
       });
       if (options.notify) {
         toast({
           title: t('desktopNotice.instance.saveSuccessTitle'),
           description: t('desktopNotice.instance.saveSuccessDescription', {
-            name: savedName
-          })
+            name: savedName,
+          }),
         });
       }
       setFormError(null);
@@ -356,8 +391,8 @@ export function DesktopNoticeInstanceLibrary({
       toast({
         title: t('desktopNotice.instance.deleteSuccessTitle'),
         description: t('desktopNotice.instance.deleteSuccessDescription', {
-          name: deletedName
-        })
+          name: deletedName,
+        }),
       });
     } catch (error) {
       showTemporaryDeleteError(toErrorMessage(error));
@@ -449,7 +484,7 @@ export function DesktopNoticeInstanceLibrary({
     draftInstance,
     onSaveInstance,
     previewVisibleIds,
-    selectedInstance
+    selectedInstance,
   ]);
 
   useEffect(() => {
@@ -490,7 +525,7 @@ export function DesktopNoticeInstanceLibrary({
     draftInstance,
     onSaveInstance,
     onSaveWindowBounds,
-    selectedInstance
+    selectedInstance,
   ]);
 
   useEffect(() => {
@@ -502,8 +537,7 @@ export function DesktopNoticeInstanceLibrary({
         if (disposed || event.payload.instanceId !== selectedId) {
           return;
         }
-        const hasMove =
-          typeof event.payload.x === 'number' && typeof event.payload.y === 'number';
+        const hasMove = typeof event.payload.x === 'number' && typeof event.payload.y === 'number';
         const hasResize =
           typeof event.payload.width === 'number' && typeof event.payload.height === 'number';
         if (!hasMove && !hasResize) {
@@ -516,7 +550,7 @@ export function DesktopNoticeInstanceLibrary({
           ignoreDraftAutosaveUntilRef.current = Date.now() + 1000;
           setBoundsSaveRequest({
             instanceId: event.payload.instanceId,
-            version: Date.now()
+            version: Date.now(),
           });
         }
         setDraftInstance((current) => {
@@ -528,7 +562,7 @@ export function DesktopNoticeInstanceLibrary({
             const nextStageSize = hasResize
               ? {
                   width: event.payload.width as number,
-                  height: event.payload.height as number
+                  height: event.payload.height as number,
                 }
               : mascot.stageSize;
             const nextBounds =
@@ -536,17 +570,17 @@ export function DesktopNoticeInstanceLibrary({
                 ? {
                     ...(mascot.boundsOverride ?? {
                       width: nextStageSize.width,
-                      height: nextStageSize.height
+                      height: nextStageSize.height,
                     }),
                     x: event.payload.x as number,
-                    y: event.payload.y as number
+                    y: event.payload.y as number,
                   }
                 : hasResize
                   ? mascot.boundsOverride
                     ? {
                         ...mascot.boundsOverride,
                         width: nextStageSize.width,
-                        height: nextStageSize.height
+                        height: nextStageSize.height,
                       }
                     : null
                   : mascot.boundsOverride;
@@ -557,8 +591,8 @@ export function DesktopNoticeInstanceLibrary({
                 stageSize: nextStageSize,
                 presetPosition:
                   hasMove && event.payload.userInitiated ? 'custom' : mascot.presetPosition,
-                boundsOverride: nextBounds
-              }
+                boundsOverride: nextBounds,
+              },
             };
           }
           if (current.variant !== 'custom-lightbar') {
@@ -568,7 +602,7 @@ export function DesktopNoticeInstanceLibrary({
           const nextSize = hasResize
             ? {
                 width: event.payload.width as number,
-                height: event.payload.height as number
+                height: event.payload.height as number,
               }
             : customLightbar.size;
           return {
@@ -576,11 +610,9 @@ export function DesktopNoticeInstanceLibrary({
             customLightbar: {
               ...customLightbar,
               presetPosition:
-                hasMove && event.payload.userInitiated
-                  ? 'custom'
-                  : customLightbar.presetPosition,
-              size: nextSize
-            }
+                hasMove && event.payload.userInitiated ? 'custom' : customLightbar.presetPosition,
+              size: nextSize,
+            },
           };
         });
       }
@@ -610,9 +642,7 @@ export function DesktopNoticeInstanceLibrary({
               <Monitor className="h-5 w-5" aria-hidden="true" />
               {t('desktopNotice.instance.title')}
             </CardTitle>
-            <CardDescription>
-              {t('desktopNotice.instance.description')}
-            </CardDescription>
+            <CardDescription>{t('desktopNotice.instance.description')}</CardDescription>
           </div>
           <Button onClick={handleCreate} className="gap-2">
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -736,6 +766,7 @@ export function DesktopNoticeInstanceLibrary({
                 {draftInstance.variant === 'edge-lightbar' ? (
                   <EdgeLightbarSettingsPanel
                     settings={draftInstance.edgeLightbar ?? createDefaultEdgeLightbarSettings()}
+                    monitors={desktopNoticeMonitors}
                     onPatch={handleEdgeLightbarPatch}
                   />
                 ) : null}
@@ -819,7 +850,7 @@ export function DesktopNoticeInstanceLibrary({
 function CustomLightbarSettingsPanel({
   settings,
   onPositionChange,
-  onPatch
+  onPatch,
 }: {
   settings: CustomLightbarSettings;
   onPositionChange: (position: DesktopNoticePresetPosition) => void;
@@ -860,8 +891,8 @@ function CustomLightbarSettingsPanel({
             onPatch({
               size: {
                 ...settings.size,
-                width: Number(event.target.value)
-              }
+                width: Number(event.target.value),
+              },
             })
           }
         />
@@ -878,8 +909,8 @@ function CustomLightbarSettingsPanel({
             onPatch({
               size: {
                 ...settings.size,
-                height: Number(event.target.value)
-              }
+                height: Number(event.target.value),
+              },
             })
           }
         />
@@ -910,12 +941,17 @@ function CustomLightbarSettingsPanel({
 
 function EdgeLightbarSettingsPanel({
   settings,
-  onPatch
+  monitors,
+  onPatch,
 }: {
   settings: EdgeLightbarSettings;
+  monitors: DesktopNoticeMonitorView[];
   onPatch: (patch: Partial<EdgeLightbarSettings>) => void;
 }) {
   const t = useI18n();
+  const targetMonitorAvailable =
+    settings.targetMonitorId === null ||
+    monitors.some((monitor) => monitor.id === settings.targetMonitorId);
   function toggleEdge(edge: DesktopNoticeScreenEdge) {
     const hasEdge = settings.enabledEdges.includes(edge);
     const enabledEdges = hasEdge
@@ -925,6 +961,44 @@ function EdgeLightbarSettingsPanel({
   }
   return (
     <div className="mt-5 grid gap-4 rounded-md border border-border bg-muted/10 p-3 lg:grid-cols-2">
+      <div className="grid min-w-0 gap-2 lg:col-span-2">
+        <Label htmlFor="desktop-notice-edge-monitor">
+          {t('desktopNotice.instance.targetMonitor')}
+        </Label>
+        <Select
+          value={settings.targetMonitorId ?? PRIMARY_MONITOR_VALUE}
+          onValueChange={(value) =>
+            onPatch({ targetMonitorId: value === PRIMARY_MONITOR_VALUE ? null : value })
+          }
+        >
+          <SelectTrigger
+            id="desktop-notice-edge-monitor"
+            aria-label={t('desktopNotice.instance.targetMonitor')}
+            className="min-w-0"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={PRIMARY_MONITOR_VALUE}>
+              {t('desktopNotice.instance.primaryMonitorDefault')}
+            </SelectItem>
+            {!targetMonitorAvailable && settings.targetMonitorId ? (
+              <SelectItem value={settings.targetMonitorId} disabled>
+                {t('desktopNotice.instance.unavailableMonitorFallback', {
+                  name: settings.targetMonitorId,
+                })}
+              </SelectItem>
+            ) : null}
+            {monitors.map((monitor) => (
+              <SelectItem key={monitor.id} value={monitor.id}>
+                {monitor.primary
+                  ? t('desktopNotice.instance.primaryMonitorName', { name: monitor.name })
+                  : monitor.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <div className="grid gap-2 lg:col-span-2">
         <Label>{t('desktopNotice.instance.edgeSelection')}</Label>
         <div
@@ -965,9 +1039,7 @@ function EdgeLightbarSettingsPanel({
         />
       </div>
       <div className="grid gap-2">
-        <Label htmlFor="desktop-notice-edge-inset">
-          {t('desktopNotice.instance.edgeInset')}
-        </Label>
+        <Label htmlFor="desktop-notice-edge-inset">{t('desktopNotice.instance.edgeInset')}</Label>
         <Input
           id="desktop-notice-edge-inset"
           type="number"
@@ -999,7 +1071,7 @@ function MascotSettingsPanel({
   customScanError,
   customScanning,
   onRefreshCustomPacks,
-  onPatch
+  onPatch,
 }: {
   settings: DesktopMascotSettings;
   customPacks: DesktopMascotRuntimePack[];
@@ -1091,7 +1163,7 @@ function MascotSettingsPanel({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">
                 {t('desktopNotice.mascot.customGuide.loadedSummary', {
-                  count: diagnosticSummary.loadedCount
+                  count: diagnosticSummary.loadedCount,
                 })}
               </span>
               <span
@@ -1102,7 +1174,7 @@ function MascotSettingsPanel({
                 }
               >
                 {t('desktopNotice.mascot.customGuide.issueSummary', {
-                  count: diagnosticSummary.issueCount
+                  count: diagnosticSummary.issueCount,
                 })}
               </span>
             </div>
@@ -1145,17 +1217,17 @@ function MascotSettingsPanel({
                           <p>{t(issue.suggestionKey)}</p>
                           <p>
                             {t('desktopNotice.mascot.customGuide.diagnosticCode', {
-                              code: issue.code
+                              code: issue.code,
                             })}
                           </p>
                           <p className="break-all">
                             {t('desktopNotice.mascot.customGuide.diagnosticPath', {
-                              path: issue.path
+                              path: issue.path,
                             })}
                           </p>
                           <p className="break-all">
                             {t('desktopNotice.mascot.customGuide.diagnosticRaw', {
-                              message: issue.rawMessage
+                              message: issue.rawMessage,
                             })}
                           </p>
                         </div>
@@ -1173,142 +1245,141 @@ function MascotSettingsPanel({
         aria-labelledby="desktop-mascot-display-section-title"
         className="grid gap-4 rounded-md border border-border bg-muted/10 p-3 lg:grid-cols-2"
       >
-      <h3
-        id="desktop-mascot-display-section-title"
-        className="col-span-full text-sm font-medium"
-      >
-        {t('desktopNotice.mascot.fields.displaySection')}
-      </h3>
-      <div className="grid gap-2">
-        <Label htmlFor="desktop-mascot-position">{t('desktopNotice.instance.presetPosition')}</Label>
-        <Select
-          value={settings.presetPosition}
-          onValueChange={(value) =>
-            onPatch({
-              presetPosition: value as DesktopNoticePresetPosition,
-              boundsOverride: value === 'custom' ? settings.boundsOverride ?? null : null
-            })
-          }
-        >
-          <SelectTrigger id="desktop-mascot-position">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {presetPositionOptions.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <NumberField
-        id="desktop-mascot-stage-width"
-        label={t('desktopNotice.mascot.fields.stageWidth')}
-        min={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.minWidth}
-        max={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.maxWidth}
-        value={settings.stageSize.width}
-        onChange={(width) => onPatch({ stageSize: { ...settings.stageSize, width } })}
-      />
-      <NumberField
-        id="desktop-mascot-stage-height"
-        label={t('desktopNotice.mascot.fields.stageHeight')}
-        min={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.minHeight}
-        max={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.maxHeight}
-        value={settings.stageSize.height}
-        onChange={(height) => onPatch({ stageSize: { ...settings.stageSize, height } })}
-      />
-      <div className="grid gap-2">
-        <Label htmlFor="desktop-mascot-idle-state">
-          {t('desktopNotice.mascot.fields.idleState')}
-        </Label>
-        <Select
-          value={settings.idleState}
-          onValueChange={(value) => onPatch({ idleState: value as DesktopMascotState })}
-        >
-          <SelectTrigger
-            id="desktop-mascot-idle-state"
-            aria-label={t('desktopNotice.mascot.fields.idleState')}
+        <h3 id="desktop-mascot-display-section-title" className="col-span-full text-sm font-medium">
+          {t('desktopNotice.mascot.fields.displaySection')}
+        </h3>
+        <div className="grid gap-2">
+          <Label htmlFor="desktop-mascot-position">
+            {t('desktopNotice.instance.presetPosition')}
+          </Label>
+          <Select
+            value={settings.presetPosition}
+            onValueChange={(value) =>
+              onPatch({
+                presetPosition: value as DesktopNoticePresetPosition,
+                boundsOverride: value === 'custom' ? (settings.boundsOverride ?? null) : null,
+              })
+            }
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {DESKTOP_MASCOT_STATES.map((state) => (
-              <SelectItem key={state} value={state}>
-                {t(`desktopNotice.mascot.states.${state}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="desktop-mascot-bubble-placement">
-          {t('desktopNotice.mascot.fields.bubblePlacement')}
-        </Label>
-        <Select
-          value={settings.bubblePlacement}
-          onValueChange={(value) =>
-            onPatch({ bubblePlacement: value as DesktopMascotBubblePlacement })
-          }
-        >
-          <SelectTrigger
-            id="desktop-mascot-bubble-placement"
-            aria-label={t('desktopNotice.mascot.fields.bubblePlacement')}
+            <SelectTrigger id="desktop-mascot-position">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {presetPositionOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <NumberField
+          id="desktop-mascot-stage-width"
+          label={t('desktopNotice.mascot.fields.stageWidth')}
+          min={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.minWidth}
+          max={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.maxWidth}
+          value={settings.stageSize.width}
+          onChange={(width) => onPatch({ stageSize: { ...settings.stageSize, width } })}
+        />
+        <NumberField
+          id="desktop-mascot-stage-height"
+          label={t('desktopNotice.mascot.fields.stageHeight')}
+          min={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.minHeight}
+          max={DESKTOP_MASCOT_STAGE_SIZE_LIMITS.maxHeight}
+          value={settings.stageSize.height}
+          onChange={(height) => onPatch({ stageSize: { ...settings.stageSize, height } })}
+        />
+        <div className="grid gap-2">
+          <Label htmlFor="desktop-mascot-idle-state">
+            {t('desktopNotice.mascot.fields.idleState')}
+          </Label>
+          <Select
+            value={settings.idleState}
+            onValueChange={(value) => onPatch({ idleState: value as DesktopMascotState })}
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {mascotBubblePlacementOptions.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <NumberField
-        id="desktop-mascot-bubble-font-size"
-        label={t('desktopNotice.mascot.fields.bubbleFontSize')}
-        min={DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.min}
-        max={DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.max}
-        value={settings.bubbleFontSizePx}
-        onChange={(bubbleFontSizePx) => onPatch({ bubbleFontSizePx })}
-      />
-      <div className="grid gap-2">
-        <Label htmlFor="desktop-mascot-bubble-font">
-          {t('desktopNotice.mascot.fields.bubbleFont')}
-        </Label>
-        <Select
-          value={settings.bubbleFontId}
-          onValueChange={(value) => onPatch({ bubbleFontId: value as DesktopMascotBubbleFontId })}
-        >
-          <SelectTrigger
-            id="desktop-mascot-bubble-font"
-            aria-label={t('desktopNotice.mascot.fields.bubbleFont')}
+            <SelectTrigger
+              id="desktop-mascot-idle-state"
+              aria-label={t('desktopNotice.mascot.fields.idleState')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DESKTOP_MASCOT_STATES.map((state) => (
+                <SelectItem key={state} value={state}>
+                  {t(`desktopNotice.mascot.states.${state}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="grid gap-2">
+          <Label htmlFor="desktop-mascot-bubble-placement">
+            {t('desktopNotice.mascot.fields.bubblePlacement')}
+          </Label>
+          <Select
+            value={settings.bubblePlacement}
+            onValueChange={(value) =>
+              onPatch({ bubblePlacement: value as DesktopMascotBubblePlacement })
+            }
           >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {desktopMascotBubbleFontOptions.map((option) => (
-              <SelectItem key={option.id} value={option.id}>
-                {t(option.labelKey)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      <ToggleRow
-        id="desktop-mascot-bubble-enabled"
-        label={t('desktopNotice.mascot.fields.bubble')}
-        checked={settings.bubbleEnabled}
-        onChange={(bubbleEnabled) => onPatch({ bubbleEnabled })}
-      />
-      <ToggleRow
-        id="desktop-mascot-interaction-enabled"
-        label={t('desktopNotice.mascot.fields.interaction')}
-        checked={settings.interactionEnabled}
-        onChange={(interactionEnabled) => onPatch({ interactionEnabled })}
-      />
+            <SelectTrigger
+              id="desktop-mascot-bubble-placement"
+              aria-label={t('desktopNotice.mascot.fields.bubblePlacement')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {mascotBubblePlacementOptions.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <NumberField
+          id="desktop-mascot-bubble-font-size"
+          label={t('desktopNotice.mascot.fields.bubbleFontSize')}
+          min={DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.min}
+          max={DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.max}
+          value={settings.bubbleFontSizePx}
+          onChange={(bubbleFontSizePx) => onPatch({ bubbleFontSizePx })}
+        />
+        <div className="grid gap-2">
+          <Label htmlFor="desktop-mascot-bubble-font">
+            {t('desktopNotice.mascot.fields.bubbleFont')}
+          </Label>
+          <Select
+            value={settings.bubbleFontId}
+            onValueChange={(value) => onPatch({ bubbleFontId: value as DesktopMascotBubbleFontId })}
+          >
+            <SelectTrigger
+              id="desktop-mascot-bubble-font"
+              aria-label={t('desktopNotice.mascot.fields.bubbleFont')}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {desktopMascotBubbleFontOptions.map((option) => (
+                <SelectItem key={option.id} value={option.id}>
+                  {t(option.labelKey)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <ToggleRow
+          id="desktop-mascot-bubble-enabled"
+          label={t('desktopNotice.mascot.fields.bubble')}
+          checked={settings.bubbleEnabled}
+          onChange={(bubbleEnabled) => onPatch({ bubbleEnabled })}
+        />
+        <ToggleRow
+          id="desktop-mascot-interaction-enabled"
+          label={t('desktopNotice.mascot.fields.interaction')}
+          checked={settings.interactionEnabled}
+          onChange={(interactionEnabled) => onPatch({ interactionEnabled })}
+        />
       </section>
     </div>
   );
@@ -1316,7 +1387,7 @@ function MascotSettingsPanel({
 
 function CustomMascotGuideDialog({
   open,
-  onOpenChange
+  onOpenChange,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1338,14 +1409,14 @@ function CustomMascotGuideDialog({
       link.remove();
       toast({
         title: t('desktopNotice.mascot.customGuide.downloadStartedTitle'),
-        description: t('desktopNotice.mascot.customGuide.downloadStartedDescription')
+        description: t('desktopNotice.mascot.customGuide.downloadStartedDescription'),
       });
     } catch (error) {
       console.warn('failed to start custom mascot template download', error);
       toast({
         title: t('desktopNotice.mascot.customGuide.downloadFailedTitle'),
         description: t('desktopNotice.mascot.customGuide.downloadFailedDescription'),
-        variant: 'destructive'
+        variant: 'destructive',
       });
     }
   }
@@ -1458,7 +1529,7 @@ function NumberField({
   min,
   max,
   value,
-  onChange
+  onChange,
 }: {
   id: string;
   label: string;
@@ -1490,7 +1561,7 @@ function RangeField({
   step,
   value,
   suffix,
-  onChange
+  onChange,
 }: {
   id: string;
   label: string;
@@ -1538,26 +1609,23 @@ function toErrorMessage(error: unknown) {
 function normalizeInstanceForSave(instance: DesktopNoticeInstance): DesktopNoticeInstance {
   const normalized = {
     ...instance,
-    name: instance.name.trim()
+    name: instance.name.trim(),
   };
   if (normalized.variant === 'edge-lightbar') {
     return {
       ...normalized,
       customLightbar: null,
       edgeLightbar: normalized.edgeLightbar ?? createDefaultEdgeLightbarSettings(),
-      mascot: null
+      mascot: null,
     };
   }
   if (normalized.variant === 'mascot') {
     return {
       ...normalized,
-      idleBehavior:
-        normalized.idleBehavior === 'hidden'
-          ? 'hidden'
-          : 'dim-placeholder',
+      idleBehavior: normalized.idleBehavior === 'hidden' ? 'hidden' : 'dim-placeholder',
       customLightbar: null,
       edgeLightbar: null,
-      mascot: normalized.mascot ?? createDefaultMascotSettings()
+      mascot: normalized.mascot ?? createDefaultMascotSettings(),
     };
   }
   return {
@@ -1565,7 +1633,7 @@ function normalizeInstanceForSave(instance: DesktopNoticeInstance): DesktopNotic
     variant: 'custom-lightbar',
     customLightbar: normalized.customLightbar ?? createDefaultCustomLightbarSettings(),
     edgeLightbar: null,
-    mascot: null
+    mascot: null,
   };
 }
 
@@ -1583,7 +1651,7 @@ function createInstanceForVariant(
       variant,
       customLightbar: null,
       edgeLightbar: createDefaultEdgeLightbarSettings(),
-      mascot: null
+      mascot: null,
     };
   }
   if (variant === 'mascot') {
@@ -1593,7 +1661,7 @@ function createInstanceForVariant(
       idleBehavior: 'hidden',
       customLightbar: null,
       edgeLightbar: null,
-      mascot: createDefaultMascotSettings()
+      mascot: createDefaultMascotSettings(),
     };
   }
   return {
@@ -1601,7 +1669,7 @@ function createInstanceForVariant(
     variant: 'custom-lightbar',
     customLightbar: createDefaultCustomLightbarSettings(),
     edgeLightbar: null,
-    mascot: null
+    mascot: null,
   };
 }
 
@@ -1627,7 +1695,7 @@ function ToggleRow({
   id,
   label,
   checked,
-  onChange
+  onChange,
 }: {
   id: string;
   label: string;

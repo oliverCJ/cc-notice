@@ -8,9 +8,9 @@ use crate::core::device::{
     ActiveLevel, DeviceChannel, DeviceChannelAction, DeviceChannelActionType,
     DeviceConnectionStatus, DeviceCustomFaceActiveSource, DeviceCustomFaceCapabilities,
     DeviceCustomFaceErrorCode, DeviceCustomFaceStatus, DeviceCustomFaceStatusState,
-    DeviceExtensionAction, DeviceExtensionActionType, DeviceInstalledCustomFaceGroup,
-    DeviceFirmwareInfo, DeviceFirmwareStatus, DeviceHeartbeatStatus, DeviceInstance,
-    DeviceOperationKind, DeviceRuntimeErrorCode, DeviceTransportConfig,
+    DeviceExtensionAction, DeviceExtensionActionType, DeviceFirmwareInfo, DeviceFirmwareStatus,
+    DeviceHeartbeatStatus, DeviceInstalledCustomFaceGroup, DeviceInstance, DeviceOperationKind,
+    DeviceRuntimeErrorCode, DeviceTransportConfig,
 };
 use crate::core::firmware::FirmwareArtifact;
 use crate::core::protocol::ProtocolCommandV2;
@@ -202,7 +202,8 @@ fn custom_display_face_is_rejected_when_active_source_is_builtin() {
     let mut service = DeviceRuntimeService::new(device);
     service.connect_with_transport(Box::new(transport));
     service.state.firmware_info = Some(firmware_info_with_wio_custom_face_active());
-    service.state.custom_face_status = installed_custom_face_status("2133e686-77f5-4a29-923b-10d65211ca94");
+    service.state.custom_face_status =
+        installed_custom_face_status("2133e686-77f5-4a29-923b-10d65211ca94");
 
     let action = test_custom_display_face_action("desk-wio");
     let result = service.send_extension_action(&action);
@@ -1002,10 +1003,12 @@ fn set_custom_face_active_source_updates_firmware_info_after_device_ack() {
         )
         .expect("installed custom face status should be accepted");
 
-    let state = service.set_custom_face_active_source(DeviceCustomFaceActiveSource::Custom, Some(
-        "2133e686-77f5-4a29-923b-10d65211ca94".to_string(),
-    ))
-    .expect("custom face activation should succeed");
+    let state = service
+        .set_custom_face_active_source(
+            DeviceCustomFaceActiveSource::Custom,
+            Some("2133e686-77f5-4a29-923b-10d65211ca94".to_string()),
+        )
+        .expect("custom face activation should succeed");
 
     assert_eq!(
         vec![
@@ -1015,7 +1018,10 @@ fn set_custom_face_active_source_updates_firmware_info_after_device_ack() {
     );
     assert_eq!(
         Some(DeviceCustomFaceActiveSource::Custom),
-        state.firmware_info.and_then(|info| info.custom_face_active).map(|active| active.source)
+        state
+            .firmware_info
+            .and_then(|info| info.custom_face_active)
+            .map(|active| active.source)
     );
 }
 
@@ -1048,7 +1054,10 @@ fn set_custom_face_active_source_rejects_custom_group_mismatch() {
         )
         .expect_err("mismatched custom group should be rejected");
 
-    assert_eq!("custom face active group does not match installed group", error);
+    assert_eq!(
+        "custom face active group does not match installed group",
+        error
+    );
     assert_eq!(Vec::<String>::new(), service.sent_lines());
 }
 

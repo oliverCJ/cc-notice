@@ -45,6 +45,22 @@ jobs:
         env:
           NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
 
+      - name: Verify release notices
+        run: node -e "if (!require('node:fs').existsSync('THIRD_PARTY_NOTICES.md')) process.exit(1)"
+
+      - name: Run desktop-pet release gates
+        run: >
+          cargo test --manifest-path src-tauri/Cargo.toml
+          --test desktop_pet_startup
+          --test desktop_pet_input_contract
+          --test desktop_pet_input_service
+          --test desktop_pet_input_macos_contract
+          --test desktop_pet_hook_reaction
+          --test desktop_surface_service
+          --test mascot_external_renderer
+          --test mascot_package_service
+          --test mascot_plugin_host
+
       - name: Install macOS Rust target
         if: runner.os == 'macOS'
         run: |

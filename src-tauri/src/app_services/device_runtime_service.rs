@@ -1123,10 +1123,7 @@ impl DeviceRuntimeService {
             return Err(error);
         }
         if let Some(info) = self.state.firmware_info.as_mut() {
-            info.custom_face_active = Some(DeviceCustomFaceActiveState {
-                source,
-                group_id,
-            });
+            info.custom_face_active = Some(DeviceCustomFaceActiveState { source, group_id });
         }
         Ok(())
     }

@@ -590,6 +590,11 @@ mod tests {
                 DeviceTransportMonitorService::default(),
             )),
             desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+            desktop_pet_input_service: crate::test_support::test_pet_input(),
+            desktop_surface_service: Default::default(),
+            mascot_event_service: Default::default(),
+            mascot_plugin_hosts: Default::default(),
+            mascot_plugin_service: crate::test_support::test_pet_plugins(),
             runtime_monitor_service: Arc::new(Mutex::new(RuntimeMonitorService::default())),
         };
 
@@ -634,6 +639,11 @@ mod tests {
                 DeviceTransportMonitorService::default(),
             )),
             desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+            desktop_pet_input_service: crate::test_support::test_pet_input(),
+            desktop_surface_service: Default::default(),
+            mascot_event_service: Default::default(),
+            mascot_plugin_hosts: Default::default(),
+            mascot_plugin_service: crate::test_support::test_pet_plugins(),
             runtime_monitor_service: Arc::new(Mutex::new(RuntimeMonitorService::default())),
         };
 
@@ -696,6 +706,11 @@ mod tests {
                 DeviceTransportMonitorService::default(),
             )),
             desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+            desktop_pet_input_service: crate::test_support::test_pet_input(),
+            desktop_surface_service: Default::default(),
+            mascot_event_service: Default::default(),
+            mascot_plugin_hosts: Default::default(),
+            mascot_plugin_service: crate::test_support::test_pet_plugins(),
             runtime_monitor_service: Arc::new(Mutex::new(RuntimeMonitorService::default())),
         };
 

@@ -25,6 +25,7 @@ pub(crate) fn tray_menu_model(snapshot: &TrayStatusSnapshot) -> TrayMenuModel {
     let switch_mode_action = switch_mode_action(&text, snapshot.appearance_mode);
 
     TrayMenuModel {
+        pet_labels: text.pet_labels.clone(),
         entries: vec![
             TrayMenuEntry::Title(text.title.clone()),
             TrayMenuEntry::Status(
@@ -128,6 +129,7 @@ struct TrayTextCatalog {
 
 #[derive(Debug, Deserialize)]
 struct TrayMenuText {
+    pet_labels: [String; 4],
     title: String,
     hook_server_running: String,
     hook_server_stopped: String,

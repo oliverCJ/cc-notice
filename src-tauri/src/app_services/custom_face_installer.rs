@@ -224,10 +224,7 @@ fn sync_device_after_custom_face_install_with_shared_registry(
     Ok(refreshed_state)
 }
 
-fn send_display_clear(
-    registry: &mut DeviceRuntimeRegistry,
-    device_id: &str,
-) -> Result<(), String> {
+fn send_display_clear(registry: &mut DeviceRuntimeRegistry, device_id: &str) -> Result<(), String> {
     let action = crate::core::device::DeviceExtensionAction {
         device_id: device_id.to_string(),
         channel_id: None,
@@ -248,10 +245,15 @@ fn send_display_clear(
     };
     let prepared = registry
         .prepare_extension_command(&action)
-        .map_err(|result| result.error.unwrap_or_else(|| "display_clear failed".to_string()))?;
+        .map_err(|result| {
+            result
+                .error
+                .unwrap_or_else(|| "display_clear failed".to_string())
+        })?;
     let session_id = prepared.session_id;
     let result = prepared.worker.send_protocol_command(prepared.command);
-    let (command_result, fallback) = registry.complete_extension_command(&action, session_id, result);
+    let (command_result, fallback) =
+        registry.complete_extension_command(&action, session_id, result);
     if fallback.is_some() {
         return Err("display_clear unexpectedly required fallback".to_string());
     }
@@ -289,7 +291,11 @@ fn send_display_clear_with_shared_registry(
         .lock()
         .map_err(|error| error.to_string())?
         .prepare_extension_command(&action)
-        .map_err(|result| result.error.unwrap_or_else(|| "display_clear failed".to_string()))?;
+        .map_err(|result| {
+            result
+                .error
+                .unwrap_or_else(|| "display_clear failed".to_string())
+        })?;
     let session_id = prepared.session_id;
     let result = prepared.worker.send_protocol_command(prepared.command);
     let (command_result, fallback) = registry

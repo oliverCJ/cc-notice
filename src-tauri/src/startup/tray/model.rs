@@ -35,6 +35,7 @@ pub(crate) enum TrayMenuEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TrayMenuModel {
+    pub(crate) pet_labels: [String; 4],
     pub(crate) entries: Vec<TrayMenuEntry>,
 }
 

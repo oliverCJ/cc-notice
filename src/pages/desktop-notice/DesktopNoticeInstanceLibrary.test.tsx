@@ -3,12 +3,31 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DesktopNoticeInstanceLibrary } from './DesktopNoticeInstanceLibrary';
 import {
   createDefaultDesktopNoticeInstance,
-  createDefaultMascotInstance
+  createDefaultEdgeLightbarInstance,
+  createDefaultMascotInstance,
 } from '@/domain/desktopNotice';
 
 const eventListeners = new Map<string, (event: { payload: unknown }) => void>();
 const getDesktopMascotAssetPacksMock = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ rootDir: '~/.cc-notice/mascots', packs: [], diagnostics: [] })
+);
+const getDesktopNoticeMonitorsMock = vi.hoisted(() =>
+  vi.fn().mockResolvedValue([
+    {
+      id: 'Main Display',
+      name: 'Main Display',
+      primary: true,
+      workArea: { x: 0, y: 25, width: 2560, height: 1415 },
+      scaleFactorMilli: 2000,
+    },
+    {
+      id: 'A very long secondary display name that must stay truncated',
+      name: 'A very long secondary display name that must stay truncated',
+      primary: false,
+      workArea: { x: -1920, y: 0, width: 1920, height: 1080 },
+      scaleFactorMilli: 1000,
+    },
+  ])
 );
 const toastMock = vi.hoisted(() => vi.fn());
 
@@ -16,7 +35,8 @@ vi.mock('@/api/tauriApi', async () => {
   const actual = await vi.importActual<typeof import('@/api/tauriApi')>('@/api/tauriApi');
   return {
     ...actual,
-    getDesktopMascotAssetPacks: getDesktopMascotAssetPacksMock
+    getDesktopMascotAssetPacks: getDesktopMascotAssetPacksMock,
+    getDesktopNoticeMonitors: getDesktopNoticeMonitorsMock,
   };
 });
 
@@ -24,17 +44,18 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
     eventListeners.set(eventName, handler);
     return Promise.resolve(vi.fn());
-  })
+  }),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
-  useToast: () => ({ toast: toastMock })
+  useToast: () => ({ toast: toastMock }),
 }));
 
 describe('DesktopNoticeInstanceLibrary', () => {
   afterEach(() => {
     vi.useRealTimers();
     getDesktopMascotAssetPacksMock.mockClear();
+    getDesktopNoticeMonitorsMock.mockClear();
     toastMock.mockClear();
   });
 
@@ -59,10 +80,30 @@ describe('DesktopNoticeInstanceLibrary', () => {
         expect.objectContaining({
           variant: 'custom-lightbar',
           customLightbar: expect.any(Object),
-          edgeLightbar: null
+          edgeLightbar: null,
         })
       )
     );
+  });
+
+  test('does not expose target monitor for draggable custom lightbar or mascot', async () => {
+    const props = {
+      onSaveInstance: vi.fn().mockResolvedValue(undefined),
+      onDeleteInstance: vi.fn(),
+      onPreviewInstance: vi.fn().mockResolvedValue(undefined),
+      onHidePreview: vi.fn(),
+      onSaveWindowBounds: vi.fn(),
+    };
+    const custom = createDefaultDesktopNoticeInstance();
+    const customView = render(<DesktopNoticeInstanceLibrary instances={[custom]} {...props} />);
+    expect(screen.queryByLabelText('目标显示器')).not.toBeInTheDocument();
+    await waitFor(() => expect(getDesktopMascotAssetPacksMock).toHaveBeenCalledTimes(1));
+    customView.unmount();
+
+    const mascot = createDefaultMascotInstance();
+    render(<DesktopNoticeInstanceLibrary instances={[mascot]} {...props} />);
+    expect(screen.queryByLabelText('目标显示器')).not.toBeInTheDocument();
+    await waitFor(() => expect(getDesktopMascotAssetPacksMock).toHaveBeenCalledTimes(2));
   });
 
   test('switches to edge lightbar after confirmation', async () => {
@@ -85,6 +126,68 @@ describe('DesktopNoticeInstanceLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: '确认切换' }));
 
     expect(screen.getByText('显示边')).toBeInTheDocument();
+  });
+
+  test('selects one target monitor for an edge lightbar instance', async () => {
+    const instance = createDefaultEdgeLightbarInstance();
+    instance.id = 'edge-1';
+    const onSaveInstance = vi.fn().mockResolvedValue(undefined);
+
+    render(
+      <DesktopNoticeInstanceLibrary
+        instances={[instance]}
+        onSaveInstance={onSaveInstance}
+        onDeleteInstance={vi.fn()}
+        onPreviewInstance={vi.fn().mockResolvedValue(undefined)}
+        onHidePreview={vi.fn()}
+        onSaveWindowBounds={vi.fn()}
+      />
+    );
+
+    const monitorSelect = await screen.findByRole('combobox', { name: '目标显示器' });
+    expect(monitorSelect).toHaveTextContent('主显示器（默认）');
+    expect(monitorSelect).toHaveClass('min-w-0');
+
+    await waitFor(() => expect(getDesktopNoticeMonitorsMock).toHaveBeenCalled());
+    fireEvent.click(monitorSelect);
+    fireEvent.click(
+      await screen.findByText('A very long secondary display name that must stay truncated')
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存当前实例' }));
+
+    await waitFor(() =>
+      expect(onSaveInstance).toHaveBeenCalledWith(
+        expect.objectContaining({
+          variant: 'edge-lightbar',
+          edgeLightbar: expect.objectContaining({
+            targetMonitorId: 'A very long secondary display name that must stay truncated',
+          }),
+        })
+      )
+    );
+  });
+
+  test('keeps an unavailable edge monitor id and shows primary fallback', async () => {
+    const instance = createDefaultEdgeLightbarInstance();
+    instance.edgeLightbar = {
+      ...instance.edgeLightbar!,
+      targetMonitorId: 'Disconnected Display',
+    };
+
+    render(
+      <DesktopNoticeInstanceLibrary
+        instances={[instance]}
+        onSaveInstance={vi.fn().mockResolvedValue(undefined)}
+        onDeleteInstance={vi.fn()}
+        onPreviewInstance={vi.fn().mockResolvedValue(undefined)}
+        onHidePreview={vi.fn()}
+        onSaveWindowBounds={vi.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText('Disconnected Display（不可用，临时使用主显示器）')
+    ).toBeInTheDocument();
   });
 
   test('switches to desktop mascot after confirmation and shows mascot fields', async () => {
@@ -154,11 +257,11 @@ describe('DesktopNoticeInstanceLibrary', () => {
           actions: [],
           interactions: {
             hoverActionId: 'idle.sleep',
-            clickActionId: 'idle.sleep'
-          }
-        }
+            clickActionId: 'idle.sleep',
+          },
+        },
       ],
-      diagnostics: []
+      diagnostics: [],
     });
     const instance = createDefaultMascotInstance();
     instance.id = 'desktop-notice-main';
@@ -184,7 +287,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     getDesktopMascotAssetPacksMock.mockResolvedValueOnce({
       rootDir: '/Users/test/.cc-notice/mascots',
       packs: [],
-      diagnostics: []
+      diagnostics: [],
     });
     const instance = createDefaultMascotInstance();
     instance.id = 'desktop-notice-main';
@@ -204,7 +307,9 @@ describe('DesktopNoticeInstanceLibrary', () => {
     const displayRegion = screen.getByRole('region', { name: '显示设置' });
 
     expect(resourceRegion).toContainElement(screen.getByLabelText('资源包'));
-    expect(resourceRegion).toContainElement(screen.getByText('资源包放置目录：/Users/test/.cc-notice/mascots'));
+    expect(resourceRegion).toContainElement(
+      screen.getByText('资源包放置目录：/Users/test/.cc-notice/mascots')
+    );
     expect(displayRegion).toContainElement(screen.getByLabelText('舞台宽度'));
     expect(displayRegion).toContainElement(screen.getByLabelText('气泡字体'));
     expect(resourceRegion).not.toContainElement(screen.getByLabelText('舞台宽度'));
@@ -219,9 +324,9 @@ describe('DesktopNoticeInstanceLibrary', () => {
           packId: 'broken-pack',
           path: '/Users/test/.cc-notice/mascots/broken-pack',
           code: 'MISSING_ANIMATION_FILE',
-          message: 'missing animation file'
-        }
-      ]
+          message: 'missing animation file',
+        },
+      ],
     });
     const instance = createDefaultMascotInstance();
     instance.id = 'desktop-notice-main';
@@ -262,13 +367,13 @@ describe('DesktopNoticeInstanceLibrary', () => {
                 state: 'idle',
                 animation: 'idle',
                 loop: true,
-                interruptible: true
-              }
+                interruptible: true,
+              },
             ],
-            interactions: { hoverActionId: 'idle.sleep', clickActionId: 'idle.sleep' }
-          }
+            interactions: { hoverActionId: 'idle.sleep', clickActionId: 'idle.sleep' },
+          },
         ],
-        diagnostics: []
+        diagnostics: [],
       })
       .mockRejectedValueOnce(new Error('scan failed'));
     const instance = createDefaultMascotInstance();
@@ -306,11 +411,11 @@ describe('DesktopNoticeInstanceLibrary', () => {
           actions: [],
           interactions: {
             hoverActionId: 'idle.sleep',
-            clickActionId: 'idle.sleep'
-          }
-        }
+            clickActionId: 'idle.sleep',
+          },
+        },
       ],
-      diagnostics: []
+      diagnostics: [],
     });
     const instance = createDefaultMascotInstance();
     instance.id = 'desktop-notice-main';
@@ -339,8 +444,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
       expect(onSaveInstance).toHaveBeenCalledWith(
         expect.objectContaining({
           mascot: expect.objectContaining({
-            assetPackId: 'my-mascot'
-          })
+            assetPackId: 'my-mascot',
+          }),
         })
       )
     );
@@ -368,7 +473,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     await waitFor(() =>
       expect(toastMock).toHaveBeenCalledWith({
         title: '保存成功',
-        description: '桌面提示实例「主灯条」已保存。'
+        description: '桌面提示实例「主灯条」已保存。',
       })
     );
   });
@@ -392,7 +497,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     expect(toastMock).toHaveBeenCalledWith({
       title: '已还原默认设置',
-      description: '当前实例视觉设置已还原，点击保存后生效。'
+      description: '当前实例视觉设置已还原，点击保存后生效。',
     });
   });
 
@@ -420,7 +525,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
       expect(onSaveInstance).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'mascot',
-          idleBehavior: 'hidden'
+          idleBehavior: 'hidden',
         })
       )
     );
@@ -448,7 +553,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     await waitFor(() =>
       expect(toastMock).toHaveBeenCalledWith({
         title: '删除成功',
-        description: '桌面提示实例「主灯条」已删除。'
+        description: '桌面提示实例「主灯条」已删除。',
       })
     );
   });
@@ -477,18 +582,18 @@ describe('DesktopNoticeInstanceLibrary', () => {
     expect(screen.getByText('~/.cc-notice/mascots/<pack-id>/')).toBeInTheDocument();
     expect(screen.getByText('manifest.json')).toBeInTheDocument();
     let clickedDownload = '';
-    const anchorClick = vi
-      .spyOn(HTMLAnchorElement.prototype, 'click')
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clickedDownload = this.download;
-      });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      clickedDownload = this.download;
+    });
     fireEvent.click(screen.getByRole('button', { name: '下载模板包' }));
 
     expect(anchorClick).toHaveBeenCalled();
     expect(clickedDownload).toBe('cc-notice-custom-mascot-template.zip');
     expect(toastMock).toHaveBeenCalledWith({
       title: '模板包下载已开始',
-      description: '请在浏览器或系统下载记录中查看 cc-notice-custom-mascot-template.zip。'
+      description: '请在浏览器或系统下载记录中查看 cc-notice-custom-mascot-template.zip。',
     });
     anchorClick.mockRestore();
   });
@@ -524,8 +629,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
           mascot: expect.objectContaining({
             stageSize: expect.objectContaining({ width: 320 }),
             bubbleFontSizePx: 18,
-            bubbleFontId: 'round-cute'
-          })
+            bubbleFontId: 'round-cute',
+          }),
         })
       )
     );
@@ -562,7 +667,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
       expect(onSaveInstance).toHaveBeenCalledWith(
         expect.objectContaining({
           variant: 'mascot',
-          idleBehavior: 'dim-placeholder'
+          idleBehavior: 'dim-placeholder',
         })
       )
     );
@@ -665,14 +770,18 @@ describe('DesktopNoticeInstanceLibrary', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText('该桌面提示实例已被输出规则引用，请先移除相关桌面提示输出配置。')).toBeInTheDocument();
+    expect(
+      screen.getByText('该桌面提示实例已被输出规则引用，请先移除相关桌面提示输出配置。')
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('名称')).toHaveValue(instance.name);
 
     act(() => {
       vi.advanceTimersByTime(5000);
     });
 
-    expect(screen.queryByText('该桌面提示实例已被输出规则引用，请先移除相关桌面提示输出配置。')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('该桌面提示实例已被输出规则引用，请先移除相关桌面提示输出配置。')
+    ).not.toBeInTheDocument();
   });
 
   test('does not expose a separate direction control because size defines orientation', () => {
@@ -715,9 +824,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     fireEvent.change(screen.getByLabelText('名称'), { target: { value: '实时名称' } });
 
     await waitFor(() =>
-      expect(onSaveInstance).toHaveBeenLastCalledWith(
-        expect.objectContaining({ name: '实时名称' })
-      )
+      expect(onSaveInstance).toHaveBeenLastCalledWith(expect.objectContaining({ name: '实时名称' }))
     );
   });
 
@@ -726,7 +833,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     instance.id = 'desktop-notice-main';
     instance.customLightbar = {
       ...instance.customLightbar!,
-      cornerRadiusPercent: 0
+      cornerRadiusPercent: 0,
     };
     const onSaveInstance = vi.fn().mockResolvedValue(undefined);
 
@@ -748,7 +855,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     await waitFor(() =>
       expect(onSaveInstance).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          customLightbar: expect.objectContaining({ cornerRadiusPercent: 45 })
+          customLightbar: expect.objectContaining({ cornerRadiusPercent: 45 }),
         })
       )
     );
@@ -760,10 +867,11 @@ describe('DesktopNoticeInstanceLibrary', () => {
     instance.variant = 'edge-lightbar';
     instance.customLightbar = null;
     instance.edgeLightbar = {
+      targetMonitorId: null,
       enabledEdges: ['top'],
       thicknessPx: 18,
       insetPx: 0,
-      opacityPercent: 100
+      opacityPercent: 100,
     };
 
     render(
@@ -787,7 +895,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     instance.customLightbar = {
       ...instance.customLightbar!,
       presetPosition: 'custom',
-      boundsOverride: { x: 120, y: 160, width: 640, height: 40 }
+      boundsOverride: { x: 120, y: 160, width: 640, height: 40 },
     };
 
     render(
@@ -810,7 +918,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
     instance.customLightbar = {
       ...instance.customLightbar!,
       presetPosition: 'custom',
-      boundsOverride: { x: 120, y: 160, width: 640, height: 40 }
+      boundsOverride: { x: 120, y: 160, width: 640, height: 40 },
     };
     const onSaveInstance = vi.fn().mockResolvedValue(undefined);
 
@@ -834,8 +942,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
         expect.objectContaining({
           customLightbar: expect.objectContaining({
             presetPosition: 'top-center',
-            boundsOverride: null
-          })
+            boundsOverride: null,
+          }),
         })
       )
     );
@@ -864,8 +972,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
       expect(onSaveInstance).toHaveBeenCalledWith(
         expect.objectContaining({
           customLightbar: expect.objectContaining({
-            opacityPercent: 60
-          })
+            opacityPercent: 60,
+          }),
         })
       )
     );
@@ -918,9 +1026,9 @@ describe('DesktopNoticeInstanceLibrary', () => {
       expect(onSaveInstance).toHaveBeenCalledWith(
         expect.objectContaining({
           customLightbar: expect.objectContaining({
-            cornerRadiusPercent: 45
+            cornerRadiusPercent: 45,
           }),
-          idleBehavior: 'dim-placeholder'
+          idleBehavior: 'dim-placeholder',
         })
       )
     );
@@ -934,7 +1042,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
       ...instance.customLightbar!,
       opacityPercent: 50,
       cornerRadiusPercent: 70,
-      size: { width: 100, height: 100 }
+      size: { width: 100, height: 100 },
     };
     const onSaveInstance = vi.fn().mockResolvedValue(undefined);
 
@@ -960,8 +1068,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
           customLightbar: expect.objectContaining({
             size: { width: 720, height: 32 },
             opacityPercent: 100,
-            cornerRadiusPercent: 0
-          })
+            cornerRadiusPercent: 0,
+          }),
         })
       )
     );
@@ -985,7 +1093,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-main', width: 320, height: 24 }
+        payload: { instanceId: 'desktop-notice-main', width: 320, height: 24 },
       });
     });
 
@@ -1012,7 +1120,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-main', x: 320, y: 24, userInitiated: false }
+        payload: { instanceId: 'desktop-notice-main', x: 320, y: 24, userInitiated: false },
       });
     });
 
@@ -1041,7 +1149,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true }
+        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true },
       });
     });
 
@@ -1068,11 +1176,13 @@ describe('DesktopNoticeInstanceLibrary', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '显示预览' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '隐藏预览' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '隐藏预览' })).toBeInTheDocument()
+    );
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true }
+        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true },
       });
     });
 
@@ -1099,7 +1209,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true }
+        payload: { instanceId: 'desktop-notice-main', x: 120, y: 80, userInitiated: true },
       });
     });
 
@@ -1125,7 +1235,7 @@ describe('DesktopNoticeInstanceLibrary', () => {
 
     act(() => {
       eventListeners.get('cc-notice://desktop-notice-window-bounds-changed')?.({
-        payload: { instanceId: 'desktop-notice-mascot', x: 240, y: 180, userInitiated: true }
+        payload: { instanceId: 'desktop-notice-mascot', x: 240, y: 180, userInitiated: true },
       });
     });
 
@@ -1156,8 +1266,8 @@ describe('DesktopNoticeInstanceLibrary', () => {
           instanceId: 'desktop-notice-mascot',
           width: 320,
           height: 280,
-          userInitiated: false
-        }
+          userInitiated: false,
+        },
       });
     });
 

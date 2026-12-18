@@ -7,6 +7,7 @@ const runtimeOutputLabelKeys: Record<string, string> = {
   'device-channel': 'monitor.outputTypes.deviceChannel',
   display: 'monitor.outputTypes.display',
   buzzer: 'monitor.outputTypes.buzzer',
+  'desktop-pet': 'monitor.outputTypes.desktopPet',
   'desktop-notice': 'monitor.outputTypes.desktopNotice'
 };
 

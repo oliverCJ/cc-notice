@@ -55,3 +55,6 @@ test-results/
 
 # Generated packaged assets
 src-tauri/assets/tools/cc-notice-relay
+
+# Local rendering benchmarks and review artifacts
+/.superpowers/

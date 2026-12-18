@@ -658,6 +658,7 @@ fn display_rule(id: &str, internal_event: &str, device_id: &str) -> HardwareRule
 
 fn output_with_type(output_type: HardwareOutputType) -> HardwareOutput {
     HardwareOutput {
+        pet_reaction: None,
         output_type,
         channel_actions: Vec::new(),
         duration_ms: None,

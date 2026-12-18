@@ -6,17 +6,18 @@ const RELAY_NAME = 'cc-notice-relay';
 const TARGETS = {
   x64: 'x86_64-apple-darwin',
   arm64: 'aarch64-apple-darwin',
-  universal: 'universal-apple-darwin'
+  universal: 'universal-apple-darwin',
 };
 const ALL_PACKAGES = ['x64', 'arm64', 'universal'];
-const tauriBuildConfig = '{"build":{"beforeBuildCommand":"npm run build"}}';
+const tauriBuildConfig =
+  '{"build":{"beforeBuildCommand":"npm run build"}}';
 
 function runCommand(command, args) {
   console.log(`[package:mac] ${command} ${args.join(' ')}`);
   const result = spawnSync(command, args, {
     cwd: process.cwd(),
     env: process.env,
-    stdio: 'inherit'
+    stdio: 'inherit',
   });
 
   if (result.error) {
@@ -65,7 +66,7 @@ function buildRelay(target) {
     RELAY_NAME,
     '--release',
     '--target',
-    target
+    target,
   ]);
 }
 
@@ -95,14 +96,7 @@ function prepareUniversalRelay() {
 
 function buildTauriPackage(target, bundleDmg) {
   console.log(`[package:mac] Building Tauri package for ${target}`);
-  const args = [
-    'tauri',
-    'build',
-    '--target',
-    target,
-    '--config',
-    tauriBuildConfig
-  ];
+  const args = ['tauri', 'build', '--target', target, '--config', tauriBuildConfig];
   if (!bundleDmg) {
     args.push('--no-bundle');
   }

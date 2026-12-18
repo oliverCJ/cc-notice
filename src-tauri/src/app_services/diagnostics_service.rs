@@ -447,6 +447,7 @@ mod tests {
             id: format!("{internal_event}-device-channel"),
             internal_event: internal_event.to_string(),
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: HardwareOutputType::DeviceChannel,
                 channel_actions: vec![DeviceChannelRuleAction {
                     id: "action-1".to_string(),

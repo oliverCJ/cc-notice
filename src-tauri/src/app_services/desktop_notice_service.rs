@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -10,6 +10,9 @@ use tauri::{
 };
 
 use crate::app_services::custom_mascot_service::{resolve_custom_mascot_pack, CustomMascotPack};
+use crate::app_services::desktop_surface_service::{
+    adapt_surface_bounds, clamp_surface_bounds, DesktopSurfaceBounds,
+};
 use crate::app_services::output_executor::DesktopNoticeOutputRequest;
 use crate::core::desktop_notice::{
     CustomLightbarSettings, DesktopMascotPlayMode, DesktopMascotState, DesktopNoticeAppearance,
@@ -27,11 +30,106 @@ const DESKTOP_MASCOT_STARTUP_GREETING_DURATION_MS: u64 = 2200;
 const DESKTOP_MASCOT_PREVIEW_BUBBLE_TEXT: &str = "预览气泡";
 pub const DESKTOP_NOTICE_PREVIEW_UPDATED_EVENT: &str = "cc-notice://desktop-notice-preview-updated";
 
+#[derive(Debug)]
+pub struct DesktopNoticeReadyGate<T> {
+    state: Arc<Mutex<DesktopNoticeReadyState<T>>>,
+}
+
+#[derive(Debug)]
+struct DesktopNoticeReadyState<T> {
+    ready_instances: HashSet<String>,
+    pending: HashMap<String, T>,
+}
+
+impl<T> Clone for DesktopNoticeReadyGate<T> {
+    fn clone(&self) -> Self {
+        Self {
+            state: Arc::clone(&self.state),
+        }
+    }
+}
+
+impl<T> Default for DesktopNoticeReadyGate<T> {
+    fn default() -> Self {
+        Self {
+            state: Arc::new(Mutex::new(DesktopNoticeReadyState {
+                ready_instances: HashSet::new(),
+                pending: HashMap::new(),
+            })),
+        }
+    }
+}
+
+impl<T> DesktopNoticeReadyGate<T> {
+    pub fn arm(&self, instance_id: &str, pending: T) -> Option<T> {
+        let Ok(mut state) = self.state.lock() else {
+            return Some(pending);
+        };
+        if state.ready_instances.contains(instance_id) {
+            return Some(pending);
+        }
+        state.pending.insert(instance_id.to_string(), pending);
+        None
+    }
+
+    pub fn mark_ready(&self, instance_id: &str) -> Option<T> {
+        let mut state = self.state.lock().ok()?;
+        state.ready_instances.insert(instance_id.to_string());
+        state.pending.remove(instance_id)
+    }
+
+    pub fn is_ready(&self, instance_id: &str) -> bool {
+        self.state
+            .lock()
+            .map(|state| state.ready_instances.contains(instance_id))
+            .unwrap_or(false)
+    }
+
+    pub fn cancel_pending(&self, instance_id: &str) {
+        if let Ok(mut state) = self.state.lock() {
+            state.pending.remove(instance_id);
+        }
+    }
+
+    pub fn mark_hidden(&self, _instance_id: &str) {}
+
+    pub fn mark_destroyed(&self, instance_id: &str) {
+        if let Ok(mut state) = self.state.lock() {
+            state.ready_instances.remove(instance_id);
+            state.pending.remove(instance_id);
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesktopNoticeMonitorDescriptor {
+    pub id: String,
+    pub primary: bool,
+    pub work_area: DesktopNoticeWorkArea,
+}
+
+pub fn select_desktop_notice_monitor<'a>(
+    target_monitor_id: Option<&str>,
+    monitors: &'a [DesktopNoticeMonitorDescriptor],
+) -> Option<&'a DesktopNoticeMonitorDescriptor> {
+    target_monitor_id
+        .and_then(|target| monitors.iter().find(|monitor| monitor.id == target))
+        .or_else(|| monitors.iter().find(|monitor| monitor.primary))
+        .or_else(|| monitors.first())
+}
+
+#[derive(Debug, Clone)]
+struct PendingDesktopNoticeEndBehavior {
+    instance: DesktopNoticeInstance,
+    request: DesktopNoticeOutputRequest,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct DesktopNoticeService {
     restore_tokens: Arc<Mutex<HashMap<String, u64>>>,
     restore_tasks: Arc<Mutex<HashMap<String, JoinHandle<()>>>>,
     window_payloads: Arc<Mutex<HashMap<String, DesktopNoticeWindowPayload>>>,
+    ready_gate: DesktopNoticeReadyGate<PendingDesktopNoticeEndBehavior>,
     next_restore_token: Arc<AtomicU64>,
 }
 
@@ -149,9 +247,7 @@ impl DesktopNoticeService {
             mascot_bubble_text: request.mascot_bubble_text.clone(),
             ..Self::payload_for_instance(instance, false)
         };
-        self.open_or_update_window(app, instance, &payload, false)?;
-        self.schedule_end_behavior(app, instance, request);
-        Ok(())
+        self.open_rule_effect_when_ready(app, instance, &payload, request, false)
     }
 
     pub fn preview_rule_effect(
@@ -180,9 +276,36 @@ impl DesktopNoticeService {
             preview_mode: true,
             ..Self::payload_for_instance(instance, true)
         };
-        self.open_or_update_window(app, instance, &payload, true)?;
-        self.schedule_end_behavior(app, instance, request);
+        self.open_rule_effect_when_ready(app, instance, &payload, request, true)
+    }
+
+    fn open_rule_effect_when_ready(
+        &self,
+        app: &AppHandle,
+        instance: &DesktopNoticeInstance,
+        payload: &DesktopNoticeWindowPayload,
+        request: DesktopNoticeOutputRequest,
+        focus: bool,
+    ) -> Result<(), String> {
+        let pending = PendingDesktopNoticeEndBehavior {
+            instance: instance.clone(),
+            request,
+        };
+        let ready_behavior = self.ready_gate.arm(&instance.id, pending);
+        if let Err(error) = self.open_or_update_window(app, instance, payload, focus) {
+            self.ready_gate.cancel_pending(&instance.id);
+            return Err(error);
+        }
+        if let Some(ready_behavior) = ready_behavior {
+            self.schedule_end_behavior(app, &ready_behavior.instance, ready_behavior.request);
+        }
         Ok(())
+    }
+
+    pub fn mark_window_ready(&self, app: &AppHandle, instance_id: &str) {
+        if let Some(pending) = self.ready_gate.mark_ready(instance_id) {
+            self.schedule_end_behavior(app, &pending.instance, pending.request);
+        }
     }
 
     fn open_or_update_window(
@@ -304,6 +427,7 @@ impl DesktopNoticeService {
                 error_code(DesktopNoticeErrorCode::WindowUpdateFailed)
             })?;
         }
+        self.ready_gate.mark_hidden(instance_id);
         self.clear_window_payload(instance_id);
         Ok(())
     }
@@ -341,6 +465,7 @@ impl DesktopNoticeService {
                 error_code(DesktopNoticeErrorCode::WindowUpdateFailed)
             })?;
         }
+        self.ready_gate.mark_destroyed(instance_id);
         self.clear_window_payload(instance_id);
         Ok(())
     }
@@ -468,6 +593,7 @@ impl DesktopNoticeService {
         let restore_tokens = Arc::clone(&self.restore_tokens);
         let restore_tasks = Arc::clone(&self.restore_tasks);
         let window_payloads = Arc::clone(&self.window_payloads);
+        let ready_gate = self.ready_gate.clone();
         let task_instance_id = instance.id.clone();
         let task = tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_millis(u64::from(duration_ms))).await;
@@ -482,6 +608,7 @@ impl DesktopNoticeService {
                 restore_tokens: Arc::clone(&restore_tokens),
                 restore_tasks: Arc::clone(&restore_tasks),
                 window_payloads: Arc::clone(&window_payloads),
+                ready_gate: ready_gate.clone(),
                 next_restore_token: Arc::new(AtomicU64::new(token)),
             };
             if let Err(error) = service.apply_end_behavior(&app, &instance, &request) {
@@ -529,6 +656,7 @@ impl DesktopNoticeService {
         let restore_tokens = Arc::clone(&self.restore_tokens);
         let restore_tasks = Arc::clone(&self.restore_tasks);
         let window_payloads = Arc::clone(&self.window_payloads);
+        let ready_gate = self.ready_gate.clone();
         let task_instance_id = instance.id.clone();
         let task = tauri::async_runtime::spawn(async move {
             tokio::time::sleep(Duration::from_millis(
@@ -546,6 +674,7 @@ impl DesktopNoticeService {
                 restore_tokens: Arc::clone(&restore_tokens),
                 restore_tasks: Arc::clone(&restore_tasks),
                 window_payloads: Arc::clone(&window_payloads),
+                ready_gate: ready_gate.clone(),
                 next_restore_token: Arc::new(AtomicU64::new(token)),
             };
             if let Err(error) = service.open_or_update_window(
@@ -832,7 +961,12 @@ fn initial_window_size<R: tauri::Runtime>(
     app: &AppHandle<R>,
     instance: &DesktopNoticeInstance,
 ) -> PhysicalSize<u32> {
-    if let Some(work_area) = primary_work_area(app) {
+    let work_area = if instance.variant == DesktopNoticeVariant::EdgeLightbar {
+        edge_lightbar_work_area(app, instance)
+    } else {
+        primary_work_area(app)
+    };
+    if let Some(work_area) = work_area {
         return window_size_for_instance(instance, work_area);
     }
     let size = instance_window_size(instance);
@@ -844,7 +978,7 @@ fn initial_window_position<R: tauri::Runtime>(
     instance: &DesktopNoticeInstance,
 ) -> Option<PhysicalPosition<i32>> {
     if instance.variant == DesktopNoticeVariant::EdgeLightbar {
-        let work_area = primary_work_area(app)?;
+        let work_area = edge_lightbar_work_area(app, instance)?;
         return Some(PhysicalPosition::new(work_area.x, work_area.y));
     }
     let (size, preset_position, bounds_override) = instance_position_config(instance);
@@ -874,6 +1008,77 @@ fn initial_window_position<R: tauri::Runtime>(
         size,
         preset_position,
     ))
+}
+
+fn edge_lightbar_work_area<R: tauri::Runtime>(
+    app: &AppHandle<R>,
+    instance: &DesktopNoticeInstance,
+) -> Option<WorkArea> {
+    let target_monitor_id = instance
+        .edge_lightbar
+        .as_ref()
+        .and_then(|settings| settings.target_monitor_id.as_deref());
+    let monitors = app.available_monitors().ok()?;
+    let primary_id = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| monitor_id(&monitor));
+    let descriptors = monitors
+        .iter()
+        .map(|monitor| {
+            let id = monitor_id(monitor);
+            let work_area = monitor.work_area();
+            DesktopNoticeMonitorDescriptor {
+                primary: primary_id.as_deref() == Some(id.as_str()),
+                id,
+                work_area: DesktopNoticeWorkArea {
+                    x: work_area.position.x,
+                    y: work_area.position.y,
+                    width: work_area.size.width,
+                    height: work_area.size.height,
+                },
+            }
+        })
+        .collect::<Vec<_>>();
+    let selected = select_desktop_notice_monitor(target_monitor_id, &descriptors)?;
+    tracing::info!(
+        instance_id = instance.id,
+        target_monitor_id = ?target_monitor_id,
+        primary_monitor_id = ?primary_id,
+        selected_monitor_id = selected.id,
+        work_area_x = selected.work_area.x,
+        work_area_y = selected.work_area.y,
+        work_area_width = selected.work_area.width,
+        work_area_height = selected.work_area.height,
+        "resolved edge lightbar target monitor"
+    );
+    if target_monitor_id.is_some_and(|target| target != selected.id) {
+        tracing::warn!(
+            instance_id = instance.id,
+            target_monitor_id = ?target_monitor_id,
+            fallback_monitor_id = selected.id,
+            "desktop notice target monitor unavailable; using fallback"
+        );
+    }
+    Some(WorkArea {
+        x: selected.work_area.x,
+        y: selected.work_area.y,
+        width: selected.work_area.width,
+        height: selected.work_area.height,
+    })
+}
+
+fn monitor_id(monitor: &tauri::Monitor) -> String {
+    let work_area = monitor.work_area();
+    desktop_notice_monitor_id(
+        monitor.name().map(String::as_str),
+        work_area.position.x,
+        work_area.position.y,
+        work_area.size.width,
+        work_area.size.height,
+        (monitor.scale_factor() * 1000.0).round().max(1.0) as u32,
+    )
 }
 
 fn primary_work_area<R: tauri::Runtime>(app: &AppHandle<R>) -> Option<WorkArea> {
@@ -976,42 +1181,67 @@ fn clamp_bounds_to_work_area(
     bounds: DesktopNoticeBounds,
     work_area: WorkArea,
 ) -> DesktopNoticeBounds {
-    let min_x = work_area.x;
-    let min_y = work_area.y;
-    let max_x = work_area.x + (work_area.width as i32 - bounds.width as i32).max(0);
-    let max_y = work_area.y + (work_area.height as i32 - bounds.height as i32).max(0);
-    DesktopNoticeBounds {
-        x: bounds.x.clamp(min_x, max_x),
-        y: bounds.y.clamp(min_y, max_y),
-        width: bounds.width.min(work_area.width),
-        height: bounds.height.min(work_area.height),
-        source_work_area: bounds.source_work_area,
-    }
+    desktop_notice_bounds_from_surface(
+        clamp_surface_bounds(
+            surface_bounds_from_notice(bounds),
+            surface_bounds_from_work_area(work_area),
+        ),
+        bounds.source_work_area,
+    )
 }
 
 fn adapt_bounds_to_work_area(
     bounds: DesktopNoticeBounds,
     work_area: WorkArea,
 ) -> DesktopNoticeBounds {
-    let Some(source_work_area) = bounds.source_work_area else {
-        return clamp_bounds_to_work_area(bounds, work_area);
+    let adapted = match bounds.source_work_area {
+        Some(source) => adapt_surface_bounds(
+            surface_bounds_from_notice(bounds),
+            DesktopSurfaceBounds {
+                x: source.x,
+                y: source.y,
+                width: source.width,
+                height: source.height,
+            },
+            surface_bounds_from_work_area(work_area),
+        ),
+        None => clamp_surface_bounds(
+            surface_bounds_from_notice(bounds),
+            surface_bounds_from_work_area(work_area),
+        ),
     };
-    if source_work_area.width == 0 || source_work_area.height == 0 {
-        return clamp_bounds_to_work_area(bounds, work_area);
-    }
+    desktop_notice_bounds_from_surface(adapted, bounds.source_work_area)
+}
 
-    let relative_x = (bounds.x - source_work_area.x) as f64 / source_work_area.width as f64;
-    let relative_y = (bounds.y - source_work_area.y) as f64 / source_work_area.height as f64;
-    clamp_bounds_to_work_area(
-        DesktopNoticeBounds {
-            x: work_area.x + (relative_x * work_area.width as f64).round() as i32,
-            y: work_area.y + (relative_y * work_area.height as f64).round() as i32,
-            width: bounds.width.min(work_area.width),
-            height: bounds.height.min(work_area.height),
-            source_work_area: bounds.source_work_area,
-        },
-        work_area,
-    )
+fn surface_bounds_from_notice(bounds: DesktopNoticeBounds) -> DesktopSurfaceBounds {
+    DesktopSurfaceBounds {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    }
+}
+
+fn surface_bounds_from_work_area(work_area: WorkArea) -> DesktopSurfaceBounds {
+    DesktopSurfaceBounds {
+        x: work_area.x,
+        y: work_area.y,
+        width: work_area.width,
+        height: work_area.height,
+    }
+}
+
+fn desktop_notice_bounds_from_surface(
+    bounds: DesktopSurfaceBounds,
+    source_work_area: Option<DesktopNoticeWorkArea>,
+) -> DesktopNoticeBounds {
+    DesktopNoticeBounds {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+        source_work_area,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1072,6 +1302,20 @@ fn error_code(code: DesktopNoticeErrorCode) -> String {
         detail: String::new(),
     }
     .code_string()
+}
+
+pub fn desktop_notice_monitor_id(
+    name: Option<&str>,
+    x: i32,
+    y: i32,
+    width: u32,
+    height: u32,
+    scale_factor_milli: u32,
+) -> String {
+    if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
+        return name.to_string();
+    }
+    format!("monitor-{x}-{y}-{width}-{height}-{scale_factor_milli}")
 }
 
 pub(crate) fn desktop_notice_window_label(instance_id: &str) -> String {

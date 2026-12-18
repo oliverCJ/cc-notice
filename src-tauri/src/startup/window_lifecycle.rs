@@ -44,6 +44,16 @@ fn close_action_for_window_label_and_config(
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    if window.label() == "desktop-pet" && matches!(event, WindowEvent::Destroyed) {
+        if let Some(state) = window.try_state::<AppState>() {
+            if let Ok(mut service) = state.desktop_pet_input_service.lock() {
+                if let Err(error) = service.set_pet_visible(false) {
+                    tracing::warn!(%error,"failed to stop desktop pet input");
+                }
+            }
+        }
+        return;
+    }
     if let WindowEvent::CloseRequested { api, .. } = event {
         if window.label() != MAIN_WINDOW_LABEL {
             return;

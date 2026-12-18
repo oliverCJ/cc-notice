@@ -222,6 +222,7 @@ fn validate_accepts_custom_output_without_extra_fields() {
         id: "agent-completed-custom-output-test".to_string(),
         internal_event: "agent.completed".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -378,6 +379,7 @@ fn default_profile_keeps_system_notification_as_default_output() {
 
 fn desktop_notice_output(target_ids: Vec<String>) -> HardwareOutput {
     HardwareOutput {
+        pet_reaction: None,
         output_type: HardwareOutputType::DesktopNotice,
         channel_actions: Vec::new(),
         duration_ms: None,
@@ -541,11 +543,13 @@ fn validate_accepts_custom_display_face_rule() {
     );
     action.custom_face_group_id = Some("2133e686-77f5-4a29-923b-10d65211ca94".to_string());
     action.custom_face_id = Some("face-1".to_string());
-    profile.hardware_rules.push(device_channel_rule_with_actions(
-        "agent-completed-display-face",
-        "agent.completed",
-        vec![action],
-    ));
+    profile
+        .hardware_rules
+        .push(device_channel_rule_with_actions(
+            "agent-completed-display-face",
+            "agent.completed",
+            vec![action],
+        ));
 
     assert_eq!(Ok(()), profile.validate());
 }
@@ -563,19 +567,19 @@ fn validate_rejects_custom_display_face_rule_without_template() {
     action.display_face_template_id = None;
     action.custom_face_group_id = Some("2133e686-77f5-4a29-923b-10d65211ca94".to_string());
     action.custom_face_id = Some("face-1".to_string());
-    profile.hardware_rules.push(device_channel_rule_with_actions(
-        "agent-completed-display-face",
-        "agent.completed",
-        vec![action],
-    ));
+    profile
+        .hardware_rules
+        .push(device_channel_rule_with_actions(
+            "agent-completed-display-face",
+            "agent.completed",
+            vec![action],
+        ));
 
     let error = profile
         .validate()
         .expect_err("custom display-face rule without template should be rejected");
 
-    assert!(
-        error.contains("display-face action requires display_face_template_id")
-    );
+    assert!(error.contains("display-face action requires display_face_template_id"));
 }
 
 #[test]
@@ -645,6 +649,7 @@ fn display_output_requires_device_status_title_and_message_templates() {
         priority: 50,
         enabled: true,
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Display,
             channel_actions: vec![],
             duration_ms: Some(5000),
@@ -987,6 +992,7 @@ fn validate_rejects_duplicate_hardware_output_combination() {
         id: "duplicate-agent-working-system-notification".to_string(),
         internal_event: "agent.working".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1071,6 +1077,7 @@ fn validate_rejects_duplicate_hardware_rule_id() {
         id: "agent-working-system-notification-output".to_string(), // 重复的 ID
         internal_event: "agent.completed".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1124,6 +1131,7 @@ fn validate_rejects_more_than_five_enabled_outputs_for_internal_event() {
         id: "context-compacting-custom-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1164,6 +1172,7 @@ fn validate_rejects_more_than_five_enabled_outputs_for_internal_event() {
         id: "context-compacting-system-notification-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1204,6 +1213,7 @@ fn validate_rejects_more_than_five_enabled_outputs_for_internal_event() {
         id: "context-compacting-webhook-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1244,6 +1254,7 @@ fn validate_rejects_more_than_five_enabled_outputs_for_internal_event() {
         id: "context-compacting-sound-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Sound,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1291,6 +1302,7 @@ fn validate_rejects_more_than_five_enabled_outputs_for_internal_event() {
         id: "context-compacting-buzzer-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Buzzer,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1344,6 +1356,7 @@ fn validate_accepts_more_than_three_outputs_when_only_three_are_enabled() {
         id: "context-compacting-custom-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1384,6 +1397,7 @@ fn validate_accepts_more_than_three_outputs_when_only_three_are_enabled() {
         id: "context-compacting-system-notification-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1424,6 +1438,7 @@ fn validate_accepts_more_than_three_outputs_when_only_three_are_enabled() {
         id: "context-compacting-webhook-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1464,6 +1479,7 @@ fn validate_accepts_more_than_three_outputs_when_only_three_are_enabled() {
         id: "context-compacting-sound-output".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Sound,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1511,6 +1527,7 @@ fn validate_rejects_duration_ms_zero() {
         id: "bad-duration".to_string(),
         internal_event: "context.compacting".to_string(), // 使用不冲突的事件
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: Some(0), // 不允许为 0
@@ -1567,6 +1584,7 @@ fn validate_accepts_positive_duration_ms() {
         id: "good-duration".to_string(),
         internal_event: "context.compacting".to_string(), // 使用不冲突的事件
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: Some(5000), // 正整数允许
@@ -1614,6 +1632,7 @@ fn validate_rejects_notification_throttle_seconds_above_limit() {
         id: "bad-notification-throttle".to_string(),
         internal_event: "context.compacting".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1668,6 +1687,7 @@ fn validate_accepts_webhook_body_json_with_template_variables() {
         id: "agent-started-webhook-template-validate".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1720,6 +1740,7 @@ fn validate_rejects_webhook_body_max_chars_above_limit() {
         id: "agent-started-webhook-body-limit".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -1791,6 +1812,7 @@ fn device_channel_rule_with_actions(
         id: id.to_string(),
         internal_event: internal_event.to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::DeviceChannel,
             channel_actions,
             duration_ms: None,
@@ -1934,6 +1956,7 @@ fn system_notification_rule_for_event(id: &str, internal_event: &str) -> Hardwar
         id: id.to_string(),
         internal_event: internal_event.to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,

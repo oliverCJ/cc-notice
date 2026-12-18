@@ -8,6 +8,7 @@ import {
   desktopMascotBubbleFontOptions,
   desktopMascotActionsForState,
   desktopMascotPackById,
+  normalizeLegacyMascotAssetPack,
   selectableMascotPacks,
   validateMascotBubbleText,
   warmBuddyMascotPack
@@ -92,6 +93,20 @@ describe('desktopMascot domain', () => {
       'idle.love',
       'idle.bye'
     ]);
+  });
+
+  test('normalizes a legacy GIF pack without changing its renderer', () => {
+    const pack = desktopMascotPackById('g7-buddy');
+
+    expect(normalizeLegacyMascotAssetPack(pack!, 'bundled')).toMatchObject({
+      schemaVersion: 'mascot-asset/v1',
+      id: 'g7-buddy',
+      version: pack!.version,
+      renderer: 'gif',
+      source: 'bundled',
+      legacy: true,
+      payload: pack
+    });
   });
 
   test('hides warm buddy from selectable packs while keeping runtime lookup compatible', () => {

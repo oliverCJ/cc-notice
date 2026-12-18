@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { MascotStageRenderer } from './MascotStageRenderer';
 import type { DesktopNoticeWindowPayload } from '@/domain/desktopNotice';
@@ -8,7 +8,7 @@ vi.mock('@lottiefiles/dotlottie-react', () => ({
     src,
     loop,
     autoplay,
-    className
+    className,
   }: {
     src: string;
     loop?: boolean;
@@ -23,14 +23,15 @@ vi.mock('@lottiefiles/dotlottie-react', () => ({
       className={className}
     />
   ),
-  setWasmUrl: vi.fn()
+  setWasmUrl: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/core', async () => {
-  const actual = await vi.importActual<typeof import('@tauri-apps/api/core')>('@tauri-apps/api/core');
+  const actual =
+    await vi.importActual<typeof import('@tauri-apps/api/core')>('@tauri-apps/api/core');
   return {
     ...actual,
-    convertFileSrc: (path: string) => `asset://localhost/${path}`
+    convertFileSrc: (path: string) => `asset://localhost/${path}`,
   };
 });
 
@@ -64,12 +65,12 @@ function payload(overrides: Partial<DesktopNoticeWindowPayload> = {}): DesktopNo
       bubbleEnabled: true,
       bubblePlacement: 'top-right',
       bubbleFontSizePx: 14,
-      bubbleFontId: 'soft-handwriting'
+      bubbleFontId: 'soft-handwriting',
     },
     mascotState: 'success',
     mascotActionId: 'success.jump',
     mascotBubbleText: '任务完成',
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -93,8 +94,8 @@ describe('MascotStageRenderer', () => {
           mascot: {
             ...payload().mascot!,
             bubbleFontSizePx: 17,
-            bubbleFontId: 'round-cute'
-          }
+            bubbleFontId: 'round-cute',
+          },
         })}
       />
     );
@@ -113,7 +114,7 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascotState: null,
           mascotActionId: null,
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );
@@ -132,11 +133,11 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           mascotState: 'working',
           mascotActionId: 'working.loop',
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );
@@ -153,11 +154,11 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           mascotState: null,
           mascotActionId: null,
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );
@@ -174,7 +175,7 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'my-mascot'
+            assetPackId: 'my-mascot',
           },
           resolvedMascotPack: {
             id: 'my-mascot',
@@ -183,7 +184,7 @@ describe('MascotStageRenderer', () => {
             renderer: 'gif',
             source: 'local',
             animations: {
-              working: '/Users/test/.cc-notice/mascots/my-mascot/animations/working.gif'
+              working: '/Users/test/.cc-notice/mascots/my-mascot/animations/working.gif',
             },
             states: ['working'],
             actions: [
@@ -193,17 +194,17 @@ describe('MascotStageRenderer', () => {
                 state: 'working',
                 animation: 'working',
                 loop: true,
-                interruptible: true
-              }
+                interruptible: true,
+              },
             ],
             interactions: {
               hoverActionId: 'working.loop',
-              clickActionId: 'working.loop'
-            }
+              clickActionId: 'working.loop',
+            },
           },
           mascotState: 'working',
           mascotActionId: 'working.loop',
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );
@@ -223,11 +224,11 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           mascotState: null,
           mascotActionId: null,
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );
@@ -247,6 +248,41 @@ describe('MascotStageRenderer', () => {
     );
   });
 
+  test('plays click interaction and restores the previous action after its playback window', () => {
+    vi.useFakeTimers();
+    render(
+      <MascotStageRenderer
+        payload={payload({
+          mascot: {
+            ...payload().mascot!,
+            assetPackId: 'g7-buddy',
+            interactionEnabled: true,
+          },
+          mascotState: 'working',
+          mascotActionId: 'working.loop',
+          mascotPlaybackWindowMs: 1800,
+          mascotBubbleText: null,
+        })}
+      />
+    );
+
+    expect(screen.getByTestId('desktop-mascot-gif')).toHaveAttribute(
+      'src',
+      expect.stringContaining('working')
+    );
+    fireEvent.click(screen.getByTestId('desktop-mascot-stage'));
+    expect(screen.getByTestId('desktop-mascot-gif')).toHaveAttribute(
+      'src',
+      expect.stringContaining('wave')
+    );
+
+    act(() => vi.advanceTimersByTime(1800));
+    expect(screen.getByTestId('desktop-mascot-gif')).toHaveAttribute(
+      'src',
+      expect.stringContaining('working')
+    );
+  });
+
   test('overrides action default loop mode for lottie actions', () => {
     render(<MascotStageRenderer payload={payload({ mascotPlayMode: 'loop' })} />);
 
@@ -255,7 +291,11 @@ describe('MascotStageRenderer', () => {
 
   test('switches lottie action back to idle when play mode is once then idle', () => {
     vi.useFakeTimers();
-    render(<MascotStageRenderer payload={payload({ durationMs: 3000, mascotPlayMode: 'once-then-idle' })} />);
+    render(
+      <MascotStageRenderer
+        payload={payload({ durationMs: 3000, mascotPlayMode: 'once-then-idle' })}
+      />
+    );
 
     expect(screen.getByTestId('dotlottie')).toHaveAttribute(
       'data-src',
@@ -279,12 +319,12 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           durationMs: 3000,
           mascotState: 'task-received',
           mascotActionId: 'task-received.wave',
-          mascotPlayMode: 'once-then-idle'
+          mascotPlayMode: 'once-then-idle',
         })}
       />
     );
@@ -311,13 +351,13 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           durationMs: 5000,
           mascotState: 'task-received',
           mascotActionId: 'task-received.wave',
           mascotPlayMode: 'once-then-idle',
-          mascotPlaybackWindowMs: 2600
+          mascotPlaybackWindowMs: 2600,
         })}
       />
     );
@@ -345,19 +385,19 @@ describe('MascotStageRenderer', () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       clearRect: vi.fn(),
-      drawImage: vi.fn()
+      drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D);
     render(
       <MascotStageRenderer
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           durationMs: 3000,
           mascotState: 'success',
           mascotActionId: 'success.ok',
-          mascotPlayMode: 'once-then-hold'
+          mascotPlayMode: 'once-then-hold',
         })}
       />
     );
@@ -378,20 +418,20 @@ describe('MascotStageRenderer', () => {
     vi.useFakeTimers();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       clearRect: vi.fn(),
-      drawImage: vi.fn()
+      drawImage: vi.fn(),
     } as unknown as CanvasRenderingContext2D);
     render(
       <MascotStageRenderer
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'g7-buddy'
+            assetPackId: 'g7-buddy',
           },
           durationMs: 5000,
           mascotState: 'success',
           mascotActionId: 'success.ok',
           mascotPlayMode: 'once-then-hold',
-          mascotPlaybackWindowMs: 2600
+          mascotPlaybackWindowMs: 2600,
         })}
       />
     );
@@ -416,7 +456,7 @@ describe('MascotStageRenderer', () => {
         payload={payload({
           mascot: {
             ...payload().mascot!,
-            assetPackId: 'local-once'
+            assetPackId: 'local-once',
           },
           resolvedMascotPack: {
             id: 'local-once',
@@ -426,7 +466,7 @@ describe('MascotStageRenderer', () => {
             source: 'local',
             animations: {
               sleep: '/Users/test/.cc-notice/mascots/local-once/sleep.gif',
-              wave: '/Users/test/.cc-notice/mascots/local-once/wave.gif'
+              wave: '/Users/test/.cc-notice/mascots/local-once/wave.gif',
             },
             states: ['idle', 'task-received'],
             actions: [
@@ -436,7 +476,7 @@ describe('MascotStageRenderer', () => {
                 state: 'idle',
                 animation: 'sleep',
                 playMode: 'loop',
-                interruptible: true
+                interruptible: true,
               },
               {
                 id: 'task-received.wave',
@@ -444,19 +484,19 @@ describe('MascotStageRenderer', () => {
                 state: 'task-received',
                 animation: 'wave',
                 playMode: 'once-then-idle',
-                interruptible: true
-              }
+                interruptible: true,
+              },
             ],
             interactions: {
               hoverActionId: 'idle.sleep',
-              clickActionId: 'task-received.wave'
-            }
+              clickActionId: 'task-received.wave',
+            },
           },
           durationMs: 3000,
           mascotState: 'task-received',
           mascotActionId: 'task-received.wave',
           mascotPlayMode: 'default',
-          mascotBubbleText: null
+          mascotBubbleText: null,
         })}
       />
     );

@@ -121,9 +121,7 @@ fn installs_full_group_through_existing_worker_and_refreshes_status() {
         r#"{{"ok":true,"v":2,"type":"custom_face_status","state":"installed","profile_code":3,"group_id":"{}","group_runtime_hash":"{}","default_face_id":"{}","face_count":1,"encoded_bytes":{}}}"#,
         group.group_id, group_hash, group.default_face_id, encoded_bytes
     ));
-    ack_lines.push(
-        r#"{"ok":true,"v":2,"type":"set_custom_face_active_source"}"#.to_string(),
-    );
+    ack_lines.push(r#"{"ok":true,"v":2,"type":"set_custom_face_active_source"}"#.to_string());
     ack_lines.push(
         r#"{"ok":true,"v":2,"type":"device_info","board_id":"seeed-wio-terminal","device_uid":"seeed-wio-terminal:0011223344556677","firmware_version":"0.2.1","protocol_version":2,"custom_face":{"protocol_version":1,"profile_code":3,"pixel_width":320,"pixel_height":240,"max_faces":15,"max_frames_per_face":10,"max_group_bytes":393216,"chunk_bytes":512,"incremental_update":true},"custom_face_active":{"source":"custom","group_id":"00000000-0000-4000-8000-000000000001"}}"#.to_string(),
     );

@@ -67,6 +67,8 @@ impl SubmitRelayEventRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubmitRelayEventResult {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_reaction: Option<crate::core::mascot_event::PetReaction>,
     pub debug_entry_id: String,
     pub event: NoticeEvent,
     pub command: NoticeCommand,
@@ -484,6 +486,8 @@ impl InboundEventService {
         request_received_at: String,
     ) -> Result<SubmitRelayEventResult, String> {
         let rules = self.profile.map_hardware_outputs(&internal_event);
+        let pet_reaction = rules.iter().find(|rule|rule.output.output_type == HardwareOutputType::DesktopPet)
+            .and_then(|rule| rule.output.pet_reaction.clone());
         if rules.is_empty() {
             let error = format!("no hardware rule for internal event {internal_event}");
             let raw_payload = request.raw_payload.clone();
@@ -531,7 +535,7 @@ impl InboundEventService {
         let command = outputs
             .first()
             .map(|output| output.command.clone())
-            .ok_or_else(|| format!("no hardware rule for internal event {internal_event}"))?;
+            .ok_or_else(||format!("no hardware rule for internal event {internal_event}"))?;
         self.software_notice_state = software_notice_state_for_command(
             &command,
             internal_event.clone(),
@@ -572,6 +576,7 @@ impl InboundEventService {
         tracing::info!("relay event accepted by profile mapping");
 
         Ok(SubmitRelayEventResult {
+            pet_reaction,
             debug_entry_id,
             event,
             command,

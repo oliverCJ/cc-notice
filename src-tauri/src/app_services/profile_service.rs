@@ -838,14 +838,8 @@ mod tests {
             .iter()
             .any(|rule| rule.id == "agent-completed-display-face-output"));
         assert!(state.active_profile.validate().is_ok());
-        assert!(!has_backup_with_suffix(
-            &profile_path,
-            ".legacy.bak"
-        ));
-        assert!(!has_backup_with_suffix(
-            &profile_path,
-            ".invalid.json"
-        ));
+        assert!(!has_backup_with_suffix(&profile_path, ".legacy.bak"));
+        assert!(!has_backup_with_suffix(&profile_path, ".invalid.json"));
     }
 
     #[test]

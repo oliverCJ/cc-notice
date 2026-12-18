@@ -1,4 +1,5 @@
 zh-CN:
+  pet_labels: ["桌宠", "显示桌宠", "隐藏桌宠", "归位桌宠"]
   title: "CC Notice"
   hook_server_running: "运行中"
   hook_server_stopped: "未运行"
@@ -16,6 +17,7 @@ zh-CN:
   disconnect_all_devices: "断开全部设备"
   disconnect_and_exit: "断开设备并退出"
 en-US:
+  pet_labels: ["Desktop pet", "Show pet", "Hide pet", "Reset position"]
   title: "CC Notice"
   hook_server_running: "running"
   hook_server_stopped: "stopped"

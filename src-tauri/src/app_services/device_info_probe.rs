@@ -381,9 +381,8 @@ fn parse_custom_face_active_state(
             group_id: None,
         }),
         DeviceCustomFaceActiveSource::Custom => {
-            let group_id = group_id.ok_or_else(|| {
-                "device_info custom_face_active missing group_id".to_string()
-            })?;
+            let group_id = group_id
+                .ok_or_else(|| "device_info custom_face_active missing group_id".to_string())?;
             Ok(DeviceCustomFaceActiveState {
                 source,
                 group_id: Some(group_id),

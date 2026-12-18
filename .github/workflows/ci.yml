@@ -43,5 +43,21 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Run desktop-pet Rust integration tests
+        run: >
+          cargo test --manifest-path src-tauri/Cargo.toml
+          --test desktop_pet_startup
+          --test desktop_pet_input_contract
+          --test desktop_pet_input_service
+          --test desktop_pet_input_macos_contract
+          --test desktop_pet_hook_reaction
+          --test desktop_pet_test_session
+          --test desktop_surface_service
+          --test mascot_event_service
+          --test mascot_external_renderer
+          --test mascot_package_service
+          --test mascot_plugin_host
+          --test mascot_plugin_service
+
       - name: Check Rust
         run: cargo check --manifest-path src-tauri/Cargo.toml

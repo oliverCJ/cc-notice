@@ -1,0 +1,897 @@
+import { limitBubble, eventPresets, effectiveReaction } from '@/domain/petReaction';
+import { useI18n } from '@/i18n';
+import { PetPawContacts } from '@/domain/petPawContacts';
+import { GardenPet } from './GardenPet';
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
+
+import { Puppy } from './Puppy';
+import { characters, useCharacter } from './characters';
+import { RedPanda, type Coat } from './RedPanda';
+import type { DesktopPetRuntimeState } from '@/domain/desktopPet';
+import { createDesktopPetCanvasPlan } from '@/domain/desktopPetCanvas';
+import {
+  createDesktopPetGazeState,
+  stepDesktopPetGaze,
+  type DesktopPetGazeTarget,
+} from '@/domain/desktopPetGazeController';
+import type { DesktopPetInputEvent } from '@/domain/desktopPetInput';
+import {
+  createDesktopPetKeyboardActivityState,
+  createDesktopPetTypingFrame,
+  recordDesktopPetKeyboardActivity,
+  tickDesktopPetKeyboardActivity,
+} from '@/domain/desktopPetKeyboardActivity';
+
+export const DESKTOP_PET_INPUT_EVENT = 'cc-notice://desktop-pet-input';
+
+type CanvasRendererStatus = 'ready' | 'frame-diagnostic' | 'degraded';
+
+import { readInteraction, resolvePetReaction, type PetReaction } from '@/domain/petReaction';
+
+type Props = {
+  reaction?: PetReaction;
+  runtime: DesktopPetRuntimeState;
+  coat?: Coat;
+  preview?: boolean;
+  reducedMotion?: boolean;
+  forceDrawError?: boolean;
+  onStatus?: (status: CanvasRendererStatus, payload: Record<string, unknown>) => void;
+  onHitRegion?: (region: 'model-body' | 'transparent') => void;
+  onDragStart?: () => void;
+};
+
+export function DesktopPetCanvasRenderer({
+  runtime,
+  coat = 'maple',
+  preview = false,
+  reaction,
+  reducedMotion = false,
+  forceDrawError = false,
+  onStatus,
+  onHitRegion,
+  onDragStart,
+}: Props) {
+  const t = useI18n();
+  const [rendererState, setRendererState] = useState<'ready' | 'degraded'>('ready');
+  const rootRef = useRef<HTMLDivElement>(null);
+  const body = useRef<SVGPathElement>(null);
+  const scene = useRef<SVGGElement>(null);
+  const click = useRef({ left: -Infinity, right: -Infinity });
+  const scroll = useRef({ x: 0, y: 0, continuous: false, at: -Infinity });
+  const held = useRef(false);
+  const contacts = useRef(new PetPawContacts());
+  const pulseAt = useRef(-Infinity);
+  const activeNotice = useRef(false);
+  activeNotice.current = !!runtime.activeIntent || !!runtime.bubble || !!runtime.reaction;
+  const lastPointer = useRef(-Infinity);
+  const wake = useRef<() => void>(() => {});
+  const hidden = !preview && runtime.visibility !== 'visible';
+  const [character] = useCharacter();
+  const dog = character === 'corgi' || character === 'yellowDog';
+  const cat = character === 'calico' || character === 'ginger';
+  const compact = dog || cat;
+  const model = characters[character];
+  const requested = reaction ?? runtime.activeIntent?.petReaction;
+  const mapped = useRef<PetReaction>();
+  mapped.current = requested ? resolvePetReaction(requested, model) : undefined;
+  const petting = useRef<PetReaction>();
+  const affection = useRef(-Infinity);
+  const drag = useRef<{ x: number; y: number } | null>(null);
+  const [systemReduced, setSystemReduced] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!media) return;
+    const update = () => setSystemReduced(media.matches);
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
+  const still = reducedMotion || systemReduced;
+  const eventId = runtime.activeIntent?.eventId;
+  const previousEvent = useRef(eventId);
+  const transitionAt = useRef<number>();
+  const [settling, setSettling] = useState(false);
+  // 只保存当前目标。过渡期间替换目标不重新计时，也不延长通知寿命。
+  useLayoutEffect(() => {
+    const from = previousEvent.current;
+    previousEvent.current = hidden ? undefined : eventId;
+    if (hidden || still || !eventId) {
+      transitionAt.current = undefined;
+      setSettling(false);
+    } else if (from && from !== eventId && transitionAt.current === undefined) {
+      transitionAt.current = performance.now();
+      affection.current = -Infinity;
+      setSettling(true);
+      wake.current();
+    }
+  }, [eventId, hidden, still]);
+  const gazeTargetRef = useRef<DesktopPetGazeTarget | null>(null);
+  const gazeStateRef = useRef(createDesktopPetGazeState());
+  const keyboardStateRef = useRef(createDesktopPetKeyboardActivityState(runtime.phase));
+  const runtimePhaseRef = useRef(runtime.phase);
+  const plan = useMemo(
+    () => createDesktopPetCanvasPlan(runtime, { reducedMotion, nowMs: 0 }),
+    [runtime, reducedMotion]
+  );
+
+  useEffect(() => {
+    runtimePhaseRef.current = runtime.phase;
+    wake.current();
+  }, [runtime.phase, runtime.activeIntent, runtime.bubble, runtime.reaction, reaction]);
+
+  useEffect(() => {
+    if (preview) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<DesktopPetInputEvent>(DESKTOP_PET_INPUT_EVENT, (event) => {
+      if (disposed) return;
+      wake.current();
+      if (event.payload.type === 'scroll') {
+        const { x, y, continuous } = event.payload;
+        if (!Number.isFinite(x) || !Number.isFinite(y) || (!x && !y)) return;
+        lastPointer.current = performance.now();
+        scroll.current = { x, y, continuous, at: lastPointer.current };
+        return;
+      }
+      if (event.payload.type === 'pointer-reset') {
+        scroll.current.at = -Infinity;
+        gazeTargetRef.current = null;
+        lastPointer.current = -Infinity;
+        return;
+      }
+      if (event.payload.type === 'keyboard-regions') {
+        const { held: mask, tapped } = event.payload;
+        contacts.current.zones(mask, tapped, performance.now());
+        held.current = mask !== 0;
+        if (tapped) lastPointer.current = -Infinity;
+        return;
+      }
+      if (event.payload.type === 'keyboard-hold') {
+        const now = performance.now();
+        const { active, regular, modifiers } = event.payload;
+        if (!active && regular === undefined) contacts.current = new PetPawContacts();
+        contacts.current.update(
+          active ? (regular ?? 1) : 0,
+          active ? (modifiers ?? 0) : 0,
+          now,
+          now - pulseAt.current < 80
+        );
+        pulseAt.current = -Infinity;
+        held.current = active;
+        if (
+          !held.current &&
+          keyboardStateRef.current.lastActivityAtMs !== null &&
+          performance.now() - keyboardStateRef.current.lastActivityAtMs > 60
+        ) {
+          keyboardStateRef.current = createDesktopPetKeyboardActivityState(runtimePhaseRef.current);
+        }
+        return;
+      }
+      if (event.payload.type === 'mouse-click') {
+        lastPointer.current = click.current[event.payload.button] = performance.now();
+        return;
+      }
+      if (event.payload.type === 'pointer-target') {
+        lastPointer.current = performance.now();
+        gazeTargetRef.current = {
+          x: event.payload.normalizedX,
+          y: event.payload.normalizedY,
+        };
+        return;
+      }
+      if (!event.payload.active || event.payload.intensity <= 0) {
+        keyboardStateRef.current = createDesktopPetKeyboardActivityState(runtimePhaseRef.current);
+        return;
+      }
+      // 打字只暂停伸爪，保留最后的注视方向。
+      lastPointer.current = -Infinity;
+
+      pulseAt.current = performance.now();
+      keyboardStateRef.current = recordDesktopPetKeyboardActivity(
+        keyboardStateRef.current,
+        Math.max(1, Math.round(event.payload.intensity * 5)),
+        performance.now(),
+        runtimePhaseRef.current
+      );
+    })
+      .then((dispose) => {
+        if (disposed) dispose();
+        else unlisten = dispose;
+      })
+      .catch((error) => console.warn('failed to listen for desktop pet input', error));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [preview]);
+
+  useEffect(() => {
+    const group = scene.current;
+    if (!group || hidden) return;
+    // 缓存图层。动画帧只修改有变化的属性，不重新渲染整个组件。
+    const parts = new Map<string, SVGElement[]>();
+    group.querySelectorAll<SVGElement>('[data-part]').forEach((el) => {
+      const key = el.dataset.part!;
+      if (!parts.has(key)) parts.set(key, []);
+      parts.get(key)!.push(el);
+    });
+    const attr = (name: string, key: string, value: string) =>
+      parts.get(name)?.forEach((el) => {
+        if (el.getAttribute(key) !== value) el.setAttribute(key, value);
+      });
+    const move = (name: string, value: string) => attr(name, 'transform', value);
+    const show = (name: string, visible: boolean) => attr(name, 'opacity', visible ? '1' : '0');
+    const round = (v: number) => Math.round(v * 100) / 100;
+    const xy = (x: number, y: number) => `translate(${round(x)} ${round(y)})`;
+    const motion = [
+      { x: 0, y: 0, lit: '' },
+      { x: 0, y: 0, lit: '' },
+    ];
+    const start = performance.now();
+    let previous = start,
+      frame = 0,
+      reach = 0,
+      deviceX = 0,
+      deviceY = 0,
+      previousPointer: DesktopPetGazeTarget | null = null,
+      swipeX = 0,
+      swipeY = 0,
+      mouseX = 0,
+      mouseY = 0,
+      patAmount = 0,
+      waveAmount = 0,
+      down = 0,
+      nod = 0,
+      neckX = 0,
+      neckY = 0,
+      shoulderX = 0,
+      shoulderY = 0,
+      focusUntil = -Infinity,
+      tailPhase = 0,
+      lean = 0,
+      rest = 0,
+      phaseAt = start,
+      phase = runtimePhaseRef.current,
+      folded = 0,
+      lastAwake = start;
+    let wait: number | undefined;
+    let suspended = document.hidden;
+    const request = () => {
+      if (suspended || frame) return;
+      if (wait !== undefined) {
+        window.clearTimeout(wait);
+        wait = undefined;
+      }
+      frame = requestAnimationFrame(draw);
+    };
+    const pause = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      window.clearTimeout(wait);
+      wait = undefined;
+    };
+    const visibility = () => {
+      suspended = document.hidden;
+      if (suspended) pause();
+      else request();
+    };
+    let entryAt = -Infinity;
+    let emphasis = 0;
+    let headAccent = 0;
+    let bounce = 0;
+    let rightLift = 0;
+    let rightSpread = 0;
+    let lastWave = 0;
+    const smooth = (v: number) => v * v * (3 - 2 * v);
+    const draw = (now: number) => {
+      frame = 0;
+      const dt = Math.max(0, Math.min(now - previous, 60));
+      previous = now;
+      const from = transitionAt.current;
+      const closing = from !== undefined && now < from + 150;
+      if (from !== undefined && !closing) {
+        transitionAt.current = undefined;
+        entryAt = phaseAt = now;
+        setSettling(false);
+      }
+      // 按剩余曲线比例收回当前姿势，避免把爪子或头部瞬移到默认点。
+      const remaining = (at: number) =>
+        smooth(Math.min(1, Math.max(0, 1 - (at - (from ?? 0)) / 150)));
+      const retain =
+        from === undefined ? 1 : remaining(now) / Math.max(0.000001, remaining(now - dt));
+      const entry = smooth(Math.min(1, (now - entryAt) / 100));
+      const blend = closing ? 1 - retain : 1 - Math.exp(-dt / 85);
+      if (from !== undefined && !closing) {
+        waveAmount = patAmount = rest = down = lean = nod = reach = 0;
+      }
+
+      if (phase !== runtimePhaseRef.current) {
+        phase = runtimePhaseRef.current;
+        phaseAt = lastAwake = now;
+      }
+      const elapsed = now - phaseAt;
+      const t = still ? 0 : now - start;
+      const enter = still ? 1 : Math.min(1, t / 460);
+      const spring = 1 - Math.pow(1 - enter, 3) * Math.cos(enter * 6);
+      if (enter < 1 || group.hasAttribute('opacity')) {
+        group.setAttribute('transform', xy(0, (1 - spring) * 28));
+        if (enter < 1) group.setAttribute('opacity', String(Math.min(1, enter * 4)));
+        else group.removeAttribute('opacity');
+      }
+      const demo = preview && !mapped.current ? t % 9800 : -1;
+      const pointerAge = now - lastPointer.current;
+      const target = preview
+        ? demo > 2400 && demo < 4900
+          ? { x: Math.sin(demo / 410), y: Math.cos(demo / 500) * 0.5 }
+          : null
+        : gazeTargetRef.current;
+      const keys = (keyboardStateRef.current = tickDesktopPetKeyboardActivity(
+        keyboardStateRef.current,
+        now,
+        phase
+      ));
+      const urgent = ['failed', 'waiting', 'asking', 'done', 'helper'].includes(phase);
+      const happy =
+        !closing && !urgent && (now - affection.current < 1100 || (demo > 7800 && demo < 9000));
+      const response = happy ? petting.current : mapped.current;
+      const resolved = response ? effectiveReaction(response, phase) : undefined;
+      const pose = closing
+        ? 'still'
+        : (resolved?.action ?? (phase === 'idle' || happy ? 'auto' : eventPresets[phase].action));
+      const allowInput = !closing && (pose === 'auto' || (!resolved && phase === 'tool'));
+      const face = closing
+        ? 'auto'
+        : (resolved?.expression ?? (happy ? 'love' : eventPresets[phase].expression));
+      const leftCap = contacts.current.get(0, now),
+        rightCap = contacts.current.get(1, now);
+      const typing =
+        allowInput &&
+        !urgent &&
+        !happy &&
+        (!!leftCap || !!rightCap || held.current || keys.active || (demo > 5200 && demo < 7500));
+      const demoLeft = demo > 3300 && demo < 3510,
+        demoRight = demo > 4230 && demo < 4440;
+      const leftAge = demoLeft ? demo - 3300 : now - click.current.left;
+      const rightAge = demoRight ? demo - 4230 : now - click.current.right;
+      const clicked = Math.min(leftAge, rightAge) < 220;
+      const wheel = scroll.current;
+      const scrollAge = now - wheel.at;
+      const scrolling = scrollAge >= 0 && scrollAge < (wheel.continuous ? 340 : 280);
+      const mouse =
+        allowInput &&
+        !typing &&
+        !happy &&
+        !urgent &&
+        (!!target || clicked || scrolling) &&
+        (preview || pointerAge < 800);
+      // 眼睛先切换目标，颈部稍后跟随。停键后的短暂停留不会继续触发敲击。
+      if (typing) focusUntil = now + 280;
+      const onKeys = typing || (now < focusUntil && pointerAge > now - (focusUntil - 280));
+      const look = closing
+        ? null
+        : onKeys
+          ? { x: 0.12, y: 0.74 }
+          : target
+            ? { x: Math.tanh(target.x * 1.75), y: Math.tanh(target.y * 1.55) }
+            : clicked
+              ? { x: -0.65, y: 0.55 }
+              : null;
+      const engaged =
+        phase !== 'idle' || activeNotice.current || !!mapped.current || typing || happy;
+      if (engaged) lastAwake = now;
+      lastAwake = Math.max(lastAwake, lastPointer.current);
+      const quiet = now - lastAwake;
+      const sleep = quiet >= 30000 && !preview;
+      const gaze = (gazeStateRef.current = stepDesktopPetGaze(
+        gazeStateRef.current,
+        still || sleep ? null : look,
+        dt
+      ));
+      // 视线先锁定，颈部和肩膀依次跟进，急转时不直接翻转身体。
+      const followNeck = 1 - Math.exp(-dt / 78),
+        followShoulders = 1 - Math.exp(-dt / 114);
+      neckX += (gaze.x - neckX) * followNeck;
+      neckY += (gaze.y - neckY) * followNeck;
+      shoulderX += (neckX - shoulderX) * followShoulders;
+      shoulderY += (neckY - shoulderY) * followShoulders;
+      if (from !== undefined) {
+        neckX *= retain;
+        neckY *= retain;
+        shoulderX *= retain;
+        shoulderY *= retain;
+      }
+      const waitingForWork = !engaged && !mouse && quiet > 620;
+      folded +=
+        ((waitingForWork ? 1 : 0) - folded) * (1 - Math.exp(-dt / (waitingForWork ? 150 : 40)));
+      if (folded < 0.001) folded = 0;
+      const doze = sleep && !still ? Math.sin((quiet - 30000) / 820) : 0;
+      if (closing) down *= retain;
+      else
+        down += (((pose === 'rest' || sleep) && !still ? 1 : 0) - down) * (1 - Math.exp(-dt / 155));
+      nod +=
+        ((pose === 'nod' && !typing && !mouse && !still ? (1 - Math.cos(t / 162)) / 2 : 0) - nod) *
+        blend;
+      const action = closing
+        ? 'transition'
+        : happy
+          ? 'pet'
+          : sleep
+            ? 'sleep'
+            : typing
+              ? 'typing'
+              : mouse && scrolling
+                ? wheel.continuous
+                  ? 'glide'
+                  : 'scroll'
+                : mouse
+                  ? 'mouse'
+                  : phase;
+      if (rootRef.current && rootRef.current.dataset.action !== action) {
+        rootRef.current.dataset.action = action;
+        rootRef.current.dataset.inputBehavior = typing ? 'typing' : keys.behaviorId;
+        rootRef.current.dataset.keyboardActive = String(typing);
+      }
+      // 动作自身的节拍和表情选择独立，用户仍可覆盖默认情绪。
+      const upbeat = pose === 'cheer';
+      const calling = pose === 'call';
+      const sad = pose === 'sulk';
+      const cycle = still ? 0 : Math.sin(t / 115);
+      for (const part of ['wag', 'cheer', 'call', 'sulk', 'pat']) show(part, pose === part);
+      move('wag', xy(cycle * 5, -cycle * 4));
+      move('cheer', xy(0, cycle * 7));
+      move('call', xy(6 * cycle, 2 * cycle));
+      move('sulk', xy(0, still ? 6 : (t % 1150) / 62));
+      patAmount += ((pose === 'pat' ? 1 : 0) - patAmount) * blend;
+      move('pat', xy(cycle * 6, 6 + cycle * 4));
+      const positive = happy;
+      const joy = face === 'love' || face === 'smile';
+      const waving = upbeat || calling || pose === 'wave' || (pose === 'auto' && positive);
+      waveAmount += ((waving ? 1 : 0) - waveAmount) * blend;
+      tailPhase += dt / (dog ? (joy ? 90 : 350) : joy ? 200 : 720);
+      if (dog) {
+        move('dogTongue', xy(0, still ? 0 : Math.sin(t / 116) * 2));
+      }
+      const waiting = phase === 'waiting' || phase === 'asking';
+      const thought = phase === 'thinking' || phase === 'queued';
+      const working = phase === 'tool' && !mouse && !typing && !happy;
+      const pulse = still ? 0 : Math.sin(t / 520);
+      reach += ((mouse && !still ? 1 : 0) - reach) * blend;
+      rest +=
+        (((sleep || sad || pose === 'pat' || pose === 'rest') && !still ? 1 : 0) - rest) * blend;
+      lean +=
+        ((still
+          ? 0
+          : pose === 'tilt'
+            ? -10
+            : pose !== 'auto'
+              ? 0
+              : waiting
+                ? -8
+                : thought
+                  ? 5
+                  : phase === 'failed'
+                    ? -5
+                    : joy
+                      ? -4
+                      : 0) -
+          lean) *
+        blend;
+      const beat = createDesktopPetTypingFrame(
+        preview && typing
+          ? {
+              ...keys,
+              active: true,
+              intensity: 0.9,
+              side: Math.floor(t / 156) % 2 ? 1 : -1,
+              lastActivityAtMs: t - (t % 156),
+            }
+          : keys,
+        preview ? t : now,
+        still || !typing
+      );
+      if ((leftCap || rightCap) && typing) {
+        beat.leftPawOffset = beat.rightPawOffset = beat.bodyRotation = 0;
+      }
+      // 键盘朝向角色，起点为工作台的平移，爪尖比腕部低约 10 个单位。
+      for (let i = 0; i < 2; i++) {
+        const cap = typing && !still ? (i === 0 ? leftCap : rightCap) : undefined;
+        const m = motion[i];
+        const k = still ? 1 : 1 - Math.exp(-dt / (cap ? 24 : 42));
+        m.x += ((cap ? 45 + cap.x + cap.width / 2 - (i === 0 ? 112 : 212) : 0) - m.x) * k;
+        m.y += ((cap ? cap.y - 229 + contacts.current.pressure(i, now) : 0) - m.y) * k;
+        const lit = cap ? 'cap-' + cap.name : '';
+        if (m.lit !== lit) {
+          if (m.lit) {
+            move(m.lit, xy(0, 0));
+            attr(m.lit, 'fill', '#fff5dc');
+          }
+          if (lit) {
+            move(lit, xy(0, 2));
+            attr(lit, 'fill', '#ff9666');
+          }
+          m.lit = lit;
+        }
+      }
+      if (from !== undefined) {
+        emphasis *= retain;
+        headAccent *= retain;
+        bounce *= retain;
+        rightLift *= retain;
+        rightSpread *= retain;
+      } else {
+        emphasis = upbeat ? Math.abs(cycle) * entry : 0;
+        headAccent = (sad ? -9 : calling ? cycle * 6 : upbeat ? cycle * 4 : 0) * entry;
+        bounce = pose === 'bounce' ? -Math.abs(Math.sin(t / 200)) * 15 * entry : 0;
+        rightLift = upbeat ? (50 + cycle * 14) * entry : 0;
+        rightSpread = upbeat ? (compact ? 34 : 20) * entry : 0;
+      }
+      const bob = still
+        ? 0
+        : pulse * 1.9 +
+          rest * 12 +
+          doze * 2 +
+          (pose === 'nod'
+            ? nod * 5
+            : pose !== 'auto'
+              ? 0
+              : joy
+                ? -Math.abs(Math.sin(t / 180)) * 7
+                : working
+                  ? Math.sin(t / 170) * 2
+                  : 0);
+      // 躯干以坐姿底部为支点，肩关节应用同一变换，工作台保持静止。
+      const swing = still ? 0 : Math.sin(t / 145);
+      const bodyLook = shoulderX * (1 - down) * (compact ? 1 : 0.45);
+      const bendX = -10 * reach - 6 * patAmount - 3 * waveAmount + shoulderX * 2 + bodyLook * 1.5;
+      const bendY = nod * 3 + down * 5 + shoulderY * 2 + patAmount * 3 - emphasis * 6;
+      const bodyAngle =
+        -7 * reach -
+        5 * patAmount +
+        waveAmount * swing * 3 +
+        lean * 0.26 +
+        beat.bodyRotation +
+        bodyLook * 4;
+      const scaleX = 1 + 0.12 * down + nod * 0.025;
+      const scaleY = 1 - 0.39 * down - 0.085 * nod - 0.045 * reach + 0.012 * pulse;
+      move(
+        'torso',
+        xy(bendX, bendY) +
+          ` translate(155 236) rotate(${round(bodyAngle)}) scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)}) translate(-155 -236)`
+      );
+      const tilt = bodyAngle * 0.65 + headAccent + lean + neckX * 5 + (neckX - shoulderX) * 3;
+      if (compact) {
+        // 麦麦的下巴位于 (155,130)，随躯干底部支点一起变换，再小幅转头。
+        const rad = (bodyAngle * Math.PI) / 180;
+        const neckLength = (236 - 130) * scaleY;
+        const collarX = bendX + neckLength * Math.sin(rad);
+        const collarY = bendY + 106 - neckLength * Math.cos(rad);
+        const lift = bob - down * 7 + patAmount * 9 - emphasis * 5;
+        move(
+          'head',
+          xy(collarX + neckX * 2.5, collarY + lift + neckY * 3) +
+            ` rotate(${round(tilt - neckX * 3)} 155 130)`
+        );
+      } else {
+        move(
+          'head',
+          xy(
+            neckX * 11 - 15 * patAmount - 12 * reach,
+            bob + neckY * 10 + patAmount * 22 + reach * 6 + down * 34 + nod * 7 - emphasis * 15
+          ) + ` rotate(${round(tilt)} 150 174)`
+        );
+      }
+      // 围绕眼线投影。口鼻在最前，花纹贴着头骨，耳根在眼线后面。
+      const cx = compact ? 155 : 150,
+        cy = compact ? (dog ? 86 : 88) : 136;
+      const yaw = neckX,
+        pitch = neckY;
+      const squash = 1 - 0.085 * yaw * yaw;
+      const plane =
+        xy(cx, cy) +
+        ` skewY(${round(-3.5 * yaw * pitch)}) scale(${squash.toFixed(3)} ${(1 - 0.09 * pitch * pitch).toFixed(3)})` +
+        xy(-cx, -cy);
+      move('face', xy(yaw * (compact ? 11 : 14), pitch * (compact ? 8 : 10)) + plane);
+      move('markings', xy(yaw * (compact ? 7 : 10), pitch * 5) + plane);
+      move('muzzle', xy(yaw * (cat ? 4 : 6), pitch * (cat ? 3 : 4)));
+      for (const side of [-1, 1]) {
+        const far = side * yaw;
+        const width =
+          (face === 'curious' ? 1.07 : 1) - 0.125 * Math.max(0, far) + 0.025 * Math.max(0, -far);
+        move(
+          side < 0 ? 'eyeL' : 'eyeR',
+          xy(-side * yaw * yaw, far * pitch * 1.5) +
+            ` scale(${width.toFixed(3)} ${(1 - 0.04 * far).toFixed(3)})`
+        );
+      }
+      move('pupil', xy(gaze.x * 5.6, gaze.y * 5));
+      const flick = still ? 0 : Math.pow(Math.max(0, Math.sin(t / 630)), 16) * 10;
+      const earX = compact ? 100 : 80,
+        earY = compact ? 67 : 110;
+      for (const side of [-1, 1]) {
+        // 右耳的父图层已镜像，因此两个耳根采用相反的局部横移。
+        const depth = side * yaw;
+        const angle =
+          (side < 0 ? 1 : 0.62) * flick + depth * 4 + pitch * 3 + side * (neckX - shoulderX) * 7;
+        move(
+          side < 0 ? 'earL' : 'earR',
+          xy(earX + depth * 5, earY - 4 * pitch) +
+            ` rotate(${round(angle)}) scale(${(1 - depth * 0.1).toFixed(3)} ${(1 - depth * 0.055).toFixed(3)})` +
+            xy(-earX, -earY)
+        );
+      }
+      move(
+        'tail',
+        `rotate(${round((still ? 0 : pose === 'wag' ? cycle * 10 - 4 : Math.sin(tailPhase) * (dog ? 9 : 5)) - rest * 5)} 214 220)`
+      );
+      const blink = !still && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
+      const closed = sleep || blink || face === 'smile' || face === 'sleepy';
+      // 表情从上一帧实际透明度回落到自然脸，支持入场尚未结束时再次打断。
+      const expression = (name: string, visible: boolean, neutral = false) => {
+        if (closing) {
+          const previousOpacity = Number(parts.get(name)?.[0]?.getAttribute('opacity') ?? 0);
+          attr(
+            name,
+            'opacity',
+            String(round(Number(neutral) + (previousOpacity - Number(neutral)) * retain))
+          );
+        } else if (entry < 1) {
+          attr(
+            name,
+            'opacity',
+            String(round(Number(neutral) + (Number(visible) - Number(neutral)) * entry))
+          );
+        } else show(name, visible);
+      };
+      expression('openEye', !closed, true);
+      expression('closedEye', closed);
+      expression('brow', face === 'worried' || face === 'curious');
+      expression('mouth', !joy && face !== 'worried' && face !== 'curious', true);
+      expression('smile', joy && !sleep);
+      expression('concern', face === 'worried' && !sleep);
+      expression('wonder', face === 'curious' && !sleep);
+      expression('blush', face === 'love' && !sleep);
+      move('brow', xy(0, face === 'curious' ? -3 : 1));
+      const mark = sleep
+        ? 'z'
+        : face === 'worried'
+          ? '!'
+          : face === 'curious'
+            ? '?'
+            : face === 'love'
+              ? '♥'
+              : face === 'sleepy'
+                ? 'z'
+                : upbeat
+                  ? '★'
+                  : '';
+      const label = parts.get('mark')?.[0];
+      if (label && label.textContent !== mark) label.textContent = mark;
+      show('emotion', !!mark);
+      move('emotion', xy(0, pulse * 3));
+      // 设备在独立的小范围内跟踪原始目标，短划也能看见，不受瞳孔死区影响。
+      const follow = 1 - Math.exp(-dt / 32);
+      if (target && previousPointer) {
+        deviceX = Math.max(-7, Math.min(7, deviceX + (target.x - previousPointer.x) * 110));
+        deviceY = Math.max(-14, Math.min(14, deviceY + (target.y - previousPointer.y) * 90));
+      } else if (!target) {
+        deviceX = deviceY = 0;
+      }
+      previousPointer = target;
+      mouseX += (deviceX - mouseX) * follow;
+      mouseY += (deviceY - mouseY) * follow;
+      const mx = reach * mouseX,
+        my = reach * mouseY;
+      move('mouse', xy(mx, my));
+      // 离散滚动短促拨轮，连续滑动沿两个轴平滑跟进，再随惯性回位。
+      const activeScroll = mouse && scrolling;
+      const amount =
+        activeScroll && !still
+          ? wheel.continuous
+            ? Math.exp(-scrollAge / 145)
+            : Math.sin((Math.PI * scrollAge) / 280)
+          : 0;
+      const ease = 1 - Math.exp(-dt / (wheel.continuous ? 48 : 28));
+      const length = Math.hypot(wheel.x, wheel.y) || 1;
+      const strength = Math.min(1, Math.sqrt(length));
+      swipeX += ((amount * strength * wheel.x) / length - swipeX) * ease;
+      swipeY += ((amount * strength * wheel.y) / length - swipeY) * ease;
+      move('wheel-tread', xy(swipeX * 1.4, swipeY * 3));
+      show('scroll-arrow', activeScroll);
+      if (activeScroll)
+        move(
+          'scroll-arrow',
+          xy(271 + swipeX * 3, 266 + swipeY * 2) +
+            ` rotate(${round((Math.atan2(wheel.x, -wheel.y) * 180) / Math.PI)})`
+        );
+      show('click-left', leftAge < 210);
+      show('click-right', rightAge < 210);
+      const press =
+        clicked && !still
+          ? Math.sin((Math.max(0, Math.min(leftAge, rightAge)) * Math.PI) / 220)
+          : 0;
+      const left = beat.leftPawOffset;
+      const right = beat.rightPawOffset;
+      // 画面左侧是角色右手。两条手臂均从肩部连续连接到现有爪子。
+      if (!closing) lastWave = still ? 0 : Math.sin(t / (calling ? 95 : 155));
+      const wave = lastWave;
+      const rub = still ? 0 : Math.sin(t / 175);
+      const lx =
+        (-82 + swipeX * 7) * reach +
+        mx +
+        ((compact ? -43 : -48) + wave * 5) * waveAmount +
+        patAmount * ((compact ? -53 : -77) + rub * 3) -
+        Math.sin(patAmount * Math.PI) * 28 -
+        10 * down +
+        folded * (24 + down * 6);
+      const ly =
+        left +
+        reach * (9 + 7 * press + swipeY * 6) +
+        my -
+        15 * Math.sin(reach * Math.PI) +
+        ((compact ? -96 : -76) + wave * 3) * waveAmount +
+        patAmount * ((compact ? -130 : -118) + rub * 4) +
+        down * 6 -
+        folded * (20 - down * 14);
+      const dx = rightSpread + down * 10 - folded * (35 + down * 6);
+      const dy = right - rightLift + down * 6 - folded * (20 - down * 14);
+      // 按肩膀和趾端建立局部坐标。弯曲只影响轮廓中段，腕部没有独立描边。
+      function limb(side: 'left' | 'right', x: number, y: number) {
+        const l = side === 'left';
+        const rad = (bodyAngle * Math.PI) / 180;
+        const ax = (l ? (compact ? -39 - 6 * reach : -54) : compact ? 39 : 51) * scaleX,
+          ay = (compact ? -79 + (l ? 15 * reach : 0) : l ? -55 : -56) * scaleY;
+        const sx = 155 + bendX + ax * Math.cos(rad) - ay * Math.sin(rad);
+        const sy = 236 + bendY + ax * Math.sin(rad) + ay * Math.cos(rad);
+        const px = (l ? 112 : 212) + x,
+          py = 222 + y;
+        const len = Math.hypot(px - sx, py - sy);
+        const angle = (Math.atan2(sx - px, py - sy) * 180) / Math.PI;
+        // 腕部以独立切线收口，挥手时掌心朝外，摸头时趾尖指向耳根。
+        const bend = l ? -5 - 7 * reach + 21 * patAmount + 15 * waveAmount : 6;
+        const wrist = l ? 48 * patAmount + waveAmount * (wave * 20 + 14) + reach * 26 : 0;
+        const a = (wrist * Math.PI) / 180;
+        const tip = (u: number, v: number) =>
+          `${round(u * Math.cos(a) - v * Math.sin(a))} ${round(len + u * Math.sin(a) + v * Math.cos(a))}`;
+        const part = l ? 'leftArm' : 'arm';
+        const mid = round(len * 0.48);
+        attr(
+          part,
+          'd',
+          `M-18 0 C-19 -21 19 -21 18 0 C${round(17 + bend)} ${mid} ${tip(15, -17)} ${tip(16, -4)} C${tip(18, 16)} ${tip(-17, 16)} ${tip(-16, -4)} C${tip(-15, -17)} ${round(-17 + bend)} ${mid} -18 0Z`
+        );
+        move(part, xy(sx, sy) + ` rotate(${round(angle)})`);
+        move(side, xy(x, y));
+        const rotation = `rotate(${round(angle + wrist)})`;
+        move(l ? 'toesL' : 'toesR', rotation);
+        if (l) move('pad', rotation);
+      }
+      show('pad', waveAmount > 0.52);
+      show('toesL', waveAmount <= 0.52);
+      limb('left', lx + motion[0].x, ly + motion[0].y);
+      limb('right', dx + motion[1].x, dy + motion[1].y);
+      show('tapL', typing && left > 5);
+      show('tapR', typing && right > 5);
+
+      // 设置页预览使用离线演示节拍。
+      if (preview) {
+        for (const [key, offset] of [
+          ['cap-K', left],
+          ['cap-D', right],
+        ] as const) {
+          move(key, xy(0, offset > 4 ? 2 : 0));
+          attr(key, 'fill', offset > 4 ? '#ff9666' : '#fff5dc');
+        }
+      }
+      const lifecycle = closing ? 'transition' : elapsed < 250 ? 'enter' : 'active-loop';
+      if (rootRef.current && rootRef.current.dataset.behaviorLifecycle !== lifecycle)
+        rootRef.current.dataset.behaviorLifecycle = lifecycle;
+      // 繁忙动画跟随屏幕刷新，稳定后让出帧；输入可立即取消等待。
+      const resting = !preview && !engaged && quiet > 1800;
+      const delay = resting ? (sleep && quiet > 31200 ? 120 : 60) : 0;
+      if (delay) wait = window.setTimeout(request, delay);
+      else request();
+    };
+    wake.current = request;
+    document.addEventListener('visibilitychange', visibility);
+    request();
+    return () => {
+      document.removeEventListener('visibilitychange', visibility);
+      wake.current = () => {};
+      pause();
+    };
+  }, [still, preview, coat, character, hidden]);
+
+  useEffect(() => {
+    if (forceDrawError) {
+      setRendererState('degraded');
+      onStatus?.('degraded', { renderer: 'canvas-procedural', code: 'CANVAS_DRAW_FAILED' });
+      return;
+    }
+    setRendererState('ready');
+    onStatus?.('ready', { renderer: 'canvas-procedural' });
+  }, [forceDrawError, onStatus]);
+
+  return (
+    <div
+      ref={rootRef}
+      data-testid="desktop-pet-canvas-renderer"
+      data-renderer-mode="canvas-procedural"
+      data-renderer-state={rendererState}
+      data-behavior-id={plan.behaviorId}
+      data-behavior-lifecycle={plan.behaviorLifecycle}
+      data-input-behavior={keyboardStateRef.current.behaviorId}
+      data-coat={coat}
+      style={{ containerType: 'inline-size' }}
+      className="relative h-full w-full select-none overflow-hidden bg-transparent"
+      onMouseLeave={() => {
+        drag.current = null;
+        onHitRegion?.('transparent');
+      }}
+    >
+      <svg
+        viewBox="0 -68 320 368"
+        preserveAspectRatio="xMidYMax meet"
+        className="h-full w-full"
+        aria-label={`${t('pet.species.' + character)} · ${t('pet.name.' + character)}`}
+      >
+        <g
+          ref={scene}
+          key={character + coat}
+          style={{ cursor: preview ? 'pointer' : 'grab' }}
+          onMouseEnter={() => onHitRegion?.('model-body')}
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            if (e.target === body.current && !preview) {
+              onDragStart?.();
+              return;
+            }
+            drag.current = { x: e.clientX, y: e.clientY };
+          }}
+          onPointerMove={(e) => {
+            const from = drag.current;
+            if (
+              !preview &&
+              from &&
+              e.buttons === 1 &&
+              Math.hypot(e.clientX - from.x, e.clientY - from.y) > 3
+            ) {
+              drag.current = null;
+              onDragStart?.();
+            }
+          }}
+          onMouseUp={(e) => {
+            if (e.button === 0 && drag.current) {
+              petting.current = resolvePetReaction(readInteraction(), model);
+              affection.current = performance.now();
+              wake.current();
+            }
+            drag.current = null;
+          }}
+        >
+          {character === 'corgi' || character === 'yellowDog' ? (
+            <Puppy breed={character} body={body} />
+          ) : character === 'panda' ? (
+            <RedPanda coat={coat} body={body} />
+          ) : (
+            <GardenPet breed={character} body={body} />
+          )}
+        </g>
+      </svg>
+      <span className="sr-only" data-testid="desktop-pet-canvas-phase">
+        {plan.phase}
+      </span>
+      {!settling && plan.bubbleText && (
+        <div
+          title={limitBubble(plan.bubbleText)}
+          className="pointer-events-none absolute inset-x-[4%] top-[1%] mx-auto w-fit max-w-[92%] rounded-xl border border-amber-200 bg-[#fff8e9] px-2 py-0.5 text-center font-medium leading-tight text-[#452938] shadow-sm after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-[5px] after:border-transparent after:border-t-[#fff8e9]"
+          style={{ fontSize: 'min(4.7cqw, 14px)' }}
+        >
+          <span className="line-clamp-2 break-words [overflow-wrap:anywhere]">
+            {limitBubble(plan.bubbleText)}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}

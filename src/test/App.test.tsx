@@ -6,15 +6,15 @@ import { open } from '@tauri-apps/plugin-dialog';
 import App from '../App';
 
 vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn()
+  invoke: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: vi.fn()
+  listen: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/plugin-dialog', () => ({
-  open: vi.fn()
+  open: vi.fn(),
 }));
 
 const invokeMock = vi.mocked(invoke);
@@ -47,14 +47,14 @@ const defaultConfig = {
     closeBehavior: 'hide-to-tray',
     startupMode: 'normal',
     launchAtLogin: false,
-    hideWindowOnLoginLaunch: true
+    hideWindowOnLoginLaunch: true,
   },
   activeProfileId: 'daily-coding',
   hookEventSelections: {
     bySource: {
       codex: ['SessionStart', 'UserPromptSubmit'],
-      'claude-code': ['StopFailure']
-    }
+      'claude-code': ['StopFailure'],
+    },
   },
   hookConfigTargets: [
     {
@@ -63,7 +63,7 @@ const defaultConfig = {
       source: 'codex',
       label: 'Codex 全局配置',
       projectPath: null,
-      enabled: false
+      enabled: false,
     },
     {
       id: 'global-claude-code',
@@ -71,10 +71,10 @@ const defaultConfig = {
       source: 'claude-code',
       label: 'Claude Code 全局配置',
       projectPath: null,
-      enabled: false
-    }
+      enabled: false,
+    },
   ],
-  devices: []
+  devices: [],
 };
 
 const defaultProfileState = {
@@ -84,7 +84,7 @@ const defaultProfileState = {
     name: 'Daily Coding',
     enabledHookEvents: [
       { source: 'codex', event: 'SessionStart' },
-      { source: 'codex', event: 'UserPromptSubmit' }
+      { source: 'codex', event: 'UserPromptSubmit' },
     ],
     aiEventMappings: [
       {
@@ -92,15 +92,15 @@ const defaultProfileState = {
         source: 'codex',
         event: 'SessionStart',
         internalEvent: 'agent.started',
-        enabled: true
+        enabled: true,
       },
       {
         id: 'codex-user-prompt',
         source: 'codex',
         event: 'UserPromptSubmit',
         internalEvent: 'agent.started',
-        enabled: true
-      }
+        enabled: true,
+      },
     ],
     hardwareRules: [
       {
@@ -116,15 +116,15 @@ const defaultProfileState = {
           notificationTitleMaxChars: 80,
           notificationBodyMaxChars: 300,
           notificationThrottleSeconds: 30,
-          notificationSound: 'default'
+          notificationSound: 'default',
         },
         priority: 60,
-        enabled: true
-      }
+        enabled: true,
+      },
     ],
-    device: { boardId: 'rp2040-pico', transport: 'serial' }
+    device: { boardId: 'rp2040-pico', transport: 'serial' },
   },
-  profiles: [{ id: 'daily-coding', name: 'Daily Coding', active: true }]
+  profiles: [{ id: 'daily-coding', name: 'Daily Coding', active: true }],
 };
 
 const defaultHookEventState = {
@@ -136,7 +136,7 @@ const defaultHookEventState = {
       description: 'Codex 会话开始时触发。',
       scenario: '用于提示 AI 已进入工作状态。',
       defaultSelected: true,
-      mappedNoticeEvent: 'agent.started'
+      mappedNoticeEvent: 'agent.started',
     },
     {
       source: 'codex',
@@ -145,7 +145,7 @@ const defaultHookEventState = {
       description: '用户向 Codex 提交新提示时触发。',
       scenario: '用于提示新一轮 AI 工作即将开始。',
       defaultSelected: true,
-      mappedNoticeEvent: 'agent.started'
+      mappedNoticeEvent: 'agent.started',
     },
     {
       source: 'codex',
@@ -154,7 +154,7 @@ const defaultHookEventState = {
       description: 'Codex 启动子代理处理任务时触发。',
       scenario: '用于观察复杂任务中的子代理活动。',
       defaultSelected: false,
-      mappedNoticeEvent: 'agent.running'
+      mappedNoticeEvent: 'agent.running',
     },
     {
       source: 'claude-code',
@@ -163,14 +163,14 @@ const defaultHookEventState = {
       description: '停止流程失败时触发。',
       scenario: '用于提示任务结束阶段发生异常。',
       defaultSelected: true,
-      mappedNoticeEvent: 'agent.failed'
-    }
+      mappedNoticeEvent: 'agent.failed',
+    },
   ],
   selected: {
     bySource: {
       codex: ['SessionStart', 'UserPromptSubmit'],
-      'claude-code': ['StopFailure']
-    }
+      'claude-code': ['StopFailure'],
+    },
   },
   targets: [
     {
@@ -184,7 +184,7 @@ const defaultHookEventState = {
       exists: false,
       canCreate: true,
       matchesSelectedEvents: false,
-      debugEnabled: false
+      debugEnabled: false,
     },
     {
       id: 'global-claude-code',
@@ -197,9 +197,9 @@ const defaultHookEventState = {
       exists: true,
       canCreate: false,
       matchesSelectedEvents: true,
-      debugEnabled: false
-    }
-  ]
+      debugEnabled: false,
+    },
+  ],
 };
 
 const defaultInternalEventCatalog = [
@@ -208,22 +208,22 @@ const defaultInternalEventCatalog = [
     title: 'AI 处理中',
     description: 'AI 正在处理任务。',
     scenario: '用户提交提示或会话恢复',
-    builtIn: true
+    builtIn: true,
   },
   {
     id: 'agent.started',
     title: 'AI 开始工作',
     description: 'AI 开始处理任务。',
     scenario: '用户提交提示',
-    builtIn: true
+    builtIn: true,
   },
   {
     id: 'session.ended',
     title: '会话结束',
     description: 'AI 会话或任务流程正常结束。',
     scenario: '会话或任务流程正常结束',
-    builtIn: true
-  }
+    builtIn: true,
+  },
 ];
 
 const defaultRuntimeMonitorSnapshot = {
@@ -242,8 +242,8 @@ const defaultRuntimeMonitorSnapshot = {
       source: 'codex',
       totalCount: 1,
       successCount: 1,
-      failureCount: 0
-    }
+      failureCount: 0,
+    },
   ],
   outputSeries: [
     {
@@ -251,8 +251,8 @@ const defaultRuntimeMonitorSnapshot = {
       outputType: 'system-notification',
       totalCount: 1,
       successCount: 1,
-      failureCount: 0
-    }
+      failureCount: 0,
+    },
   ],
   runtimeErrorCount: 0,
   lastEvent: {
@@ -260,13 +260,13 @@ const defaultRuntimeMonitorSnapshot = {
     event: 'UserPromptSubmit',
     internalEvent: 'agent.started',
     result: 'success',
-    occurredAt: '2026-06-08T18:50:00Z'
+    occurredAt: '2026-06-08T18:50:00Z',
   },
   lastOutput: {
     outputType: 'system-notification',
     result: 'success',
-    occurredAt: '2026-06-08T18:50:00Z'
-  }
+    occurredAt: '2026-06-08T18:50:00Z',
+  },
 };
 
 const defaultDiagnosticsSnapshot = {
@@ -278,42 +278,42 @@ const defaultDiagnosticsSnapshot = {
       status: 'ok',
       action: 'open-debug',
       detail: null,
-      checkedAt: '2026-07-08T10:00:00+08:00'
+      checkedAt: '2026-07-08T10:00:00+08:00',
     },
     {
       id: 'relay',
       status: 'ok',
       action: 'open-hook-settings',
       detail: null,
-      checkedAt: '2026-07-08T10:00:00+08:00'
+      checkedAt: '2026-07-08T10:00:00+08:00',
     },
     {
       id: 'hookConfig',
       status: 'warning',
       action: 'open-hook-settings',
       detail: null,
-      checkedAt: '2026-07-08T10:00:00+08:00'
+      checkedAt: '2026-07-08T10:00:00+08:00',
     },
     {
       id: 'profile',
       status: 'ok',
       action: 'open-ai-event-mapping',
       detail: null,
-      checkedAt: '2026-07-08T10:00:00+08:00'
+      checkedAt: '2026-07-08T10:00:00+08:00',
     },
     {
       id: 'devices',
       status: 'warning',
       action: 'open-devices',
       detail: null,
-      checkedAt: '2026-07-08T10:00:00+08:00'
-    }
+      checkedAt: '2026-07-08T10:00:00+08:00',
+    },
   ],
   issues: [],
   quickActions: [
     { kind: 'refresh-diagnostics', enabled: true },
     { kind: 'auto-connect-registered-devices', enabled: true },
-    { kind: 'send-test-event', enabled: true }
+    { kind: 'send-test-event', enabled: true },
   ],
   deviceSummary: {
     registeredCount: 1,
@@ -321,7 +321,7 @@ const defaultDiagnosticsSnapshot = {
     offlineCount: 1,
     heartbeatIssueCount: 0,
     firmwareIssueCount: 0,
-    referencedUnavailableCount: 0
+    referencedUnavailableCount: 0,
   },
   deviceIssues: [],
   deviceHealth: {
@@ -340,11 +340,11 @@ const defaultDiagnosticsSnapshot = {
             status: 'warning',
             issueCode: 'disconnected',
             action: 'open-devices',
-            detail: null
-          }
-        ]
-      }
-    ]
+            detail: null,
+          },
+        ],
+      },
+    ],
   },
 };
 
@@ -356,7 +356,7 @@ const defaultDeviceRuntimeStates = [
     transport: {
       kind: 'serial',
       serialPort: 'mock://rp2040-pico-default',
-      baudRate: 115200
+      baudRate: 115200,
     },
     channels: [
       {
@@ -369,14 +369,14 @@ const defaultDeviceRuntimeStates = [
           pin: 2,
           activeLevel: 'high',
           defaultLevel: 'low',
-          allowBlink: true
+          allowBlink: true,
         },
         pwmOutput: null,
         buzzer: null,
         addressableLed: null,
         supportedActions: ['activate', 'deactivate'],
-        hardwareGuideId: 'rp2040-pico-digital-output'
-      }
+        hardwareGuideId: 'rp2040-pico-digital-output',
+      },
     ],
     firmwareInfo: null,
     bundledFirmwareVersion: null,
@@ -390,11 +390,12 @@ const defaultDeviceRuntimeStates = [
     lastDiscoveredAt: null,
     lastAck: null,
     lastError: null,
-    lastSentAt: null
-  }
+    lastSentAt: null,
+  },
 ];
 
 beforeEach(() => {
+  window.history.replaceState({}, '', '/');
   invokeMock.mockReset();
   listenMock.mockReset();
   openMock.mockReset();
@@ -404,280 +405,303 @@ beforeEach(() => {
 });
 
 function defaultInvoke(command: string, args?: unknown) {
-    if (command === 'submit_relay_event') {
-      return Promise.resolve({});
-    }
-    if (command === 'get_app_config') {
-      return Promise.resolve(defaultConfig);
-    }
-    if (command === 'check_for_app_update') {
-      return Promise.resolve({
-        currentVersion: '1.1.1',
-        latestVersion: '1.1.1',
-        status: 'up-to-date',
-        releaseName: 'CC Notice 1.1.1',
-        releaseBody: '',
-        publishedAt: '2026-09-09T00:00:00Z',
-        releaseUrl: 'https://github.com/oliverCJ/cc-notice/releases/tag/v1.1.1'
-      });
-    }
-    if (command === 'save_app_config') {
-      return Promise.resolve({
-        config: configFromInvokeArgs(args),
-        restartRequired: false
-      });
-    }
-    if (command === 'rotate_hook_auth_token') {
-      return Promise.resolve();
-    }
-    if (command === 'reset_configuration') {
-      return Promise.resolve({
-        config: defaultConfig,
-        profileState: defaultProfileState,
-        hookEventState: defaultHookEventState,
-        deviceStates: defaultDeviceRuntimeStates
-      });
-    }
-    if (command === 'device_runtime_states') {
-      return Promise.resolve(defaultDeviceRuntimeStates);
-    }
-    if (command === 'auto_connect_registered_devices') {
-      return Promise.resolve(defaultDeviceRuntimeStates);
-    }
-    if (command === 'local_hook_server_status') {
-      return Promise.resolve({
-        running: true,
-        port: 17321,
-        bindAddress: '127.0.0.1:17321',
-        eventUrl: 'http://127.0.0.1:17321/api/v1/events',
-        healthUrl: 'http://127.0.0.1:17321/health',
-        error: null
-      });
-    }
-    if (command === 'debug_log_entries') {
-      return Promise.resolve([
-        {
-          debugEntryId: 'debug-app-accepted',
-          source: 'codex',
-          event: 'UserPromptSubmit',
-          payload: '{"captured":false,"source":"debug-page"}',
-          result: 'accepted',
-          internalEvent: 'agent.started',
-          mappingStage: 'hardwareRule',
-          noticeCommand: {
-            commandType: 'Blink',
-            priority: 80
-          },
-          outputs: [
-            {
-              type: 'system-notification',
-              ruleId: 'agent-started-system-notification-output',
-              command: {
-                commandType: 'ShowText',
-                text: '通知已发送',
-                priority: 90
-              }
-            },
-            {
-              type: 'webhook',
-              ruleId: 'agent-started-webhook-output',
-              command: {
-                commandType: 'ShowText',
-                text: 'Webhook output queued',
-                priority: 70
-              }
-            }
-          ],
-          occurredAt: '2026-06-08T18:50:00Z'
-        },
-        {
-          debugEntryId: 'debug-app-error',
-          source: 'claude-code',
-          event: 'StopFailure',
-          payload: '{"reason":"tool failed"}',
-          result: 'error',
-          internalEvent: null,
-          mappingStage: 'aiEventMapping',
-          noticeCommand: null,
-          error: 'no ai event mapping for claude-code/StopFailure',
-          occurredAt: '2026-06-08T18:51:00Z'
-        }
-      ]);
-    }
-    if (command === 'software_notice_state') {
-      return Promise.resolve({
-        lastEvent: 'agent.started',
-        lastSource: 'codex'
-      });
-    }
-    if (command === 'clear_debug_log') {
-      return Promise.resolve();
-    }
-    if (command === 'hook_event_state') {
-      return Promise.resolve(defaultHookEventState);
-    }
-    if (command === 'profile_state') {
-      return Promise.resolve(defaultProfileState);
-    }
-    if (command === 'profile_template_list') {
-      return Promise.resolve([
-        {
-          id: 'basic',
-          name: '基础映射方案',
-          description: '预设常用 AI Hook 到内部事件的映射和基础输出规则，不启用任何 Hook。',
-          recommended: true
-        }
-      ]);
-    }
-    if (command === 'save_profile') {
-      return Promise.resolve({
-        ...defaultProfileState,
-        activeProfile: (args as { profile: unknown }).profile
-      });
-    }
-    if (command === 'create_profile') {
-      return Promise.resolve({
-        ...defaultProfileState,
-        profiles: [
-          ...defaultProfileState.profiles,
-          {
-            id: 'focus-mode-a1b2c3d4',
-            name: (args as { profileName: string }).profileName,
-            active: false
-          }
-        ]
-      });
-    }
-    if (command === 'duplicate_profile') {
-      return Promise.resolve({
-        ...defaultProfileState,
-        profiles: [
-          ...defaultProfileState.profiles,
-          {
-            id: 'daily-copy-a1b2c3d4',
-            name: (args as { profileName: string }).profileName,
-            active: false
-          }
-        ]
-      });
-    }
-    if (command === 'activate_profile') {
-      return Promise.resolve(defaultProfileState);
-    }
-    if (command === 'delete_profile') {
-      return Promise.resolve(defaultProfileState);
-    }
-    if (command === 'internal_event_catalog_command') {
-      return Promise.resolve(defaultInternalEventCatalog);
-    }
-    if (command === 'create_custom_internal_event') {
-      return Promise.resolve([
-        ...defaultInternalEventCatalog,
-        {
-          id: 'review.started.userDefined',
-          title: '评审开始',
-          description: '代码评审流程开始',
-          scenario: '用户提交 review 请求',
-          builtIn: false
-        }
-      ]);
-    }
-    if (command === 'update_custom_internal_event') {
-      return Promise.resolve(defaultInternalEventCatalog);
-    }
-    if (command === 'delete_custom_internal_event') {
-      return Promise.resolve(defaultInternalEventCatalog);
-    }
-    if (command === 'runtime_monitor_snapshot') {
-      return Promise.resolve(defaultRuntimeMonitorSnapshot);
-    }
-    if (command === 'diagnostics_snapshot') {
-      return Promise.resolve(defaultDiagnosticsSnapshot);
-    }
-    if (command === 'add_hook_project_target') {
-      return Promise.resolve({
-        ...defaultHookEventState,
-        targets: [
-          ...defaultHookEventState.targets,
-          {
-            id: 'project-codex-abc',
-            scope: 'project',
-            source: 'codex',
-            label: 'project-a',
-            projectPath: '/workspace/project-a',
-            configPath: '/workspace/project-a/.codex/hooks.json',
-            exists: false,
-            canCreate: true,
-            matchesSelectedEvents: false,
-            debugEnabled: false
-          }
-        ]
-      });
-    }
-    if (command === 'remove_hook_config_target') {
-      return Promise.resolve(defaultHookEventState);
-    }
-    if (command === 'preview_hook_config_target') {
-      const targetId = (args as { targetId: string }).targetId;
-      const isProject = targetId === 'project-codex-abc';
-      return Promise.resolve({
-        targetId,
-        source: 'codex',
-        configPath: isProject
-          ? '/workspace/project-a/.codex/hooks.json'
-          : '/Users/test/.codex/hooks.json',
-        configExists: false,
-        eventCount: 1,
-        previewJson: '{"hooks":{"SessionStart":[{"hooks":[{"type":"command"}]}]}}',
-        inlineHooksWarning: null
-      });
-    }
-    if (command === 'write_hook_config_target') {
-      const targetId = (args as { targetId: string }).targetId;
-      const isProject = targetId === 'project-codex-abc';
-      const configPath = isProject
-        ? '/workspace/project-a/.codex/hooks.json'
-        : '/Users/test/.codex/hooks.json';
-      return Promise.resolve({
-        targetId,
-        source: 'codex',
-        configPath,
-        backupPath: `${configPath}.20260609T120000.bak`,
-        eventCount: 1,
-        inlineHooksWarning: null
-      });
-    }
-    if (command === 'preview_restore_hook_config_target') {
-      return Promise.resolve({
-        targetId: (args as { targetId: string }).targetId,
-        source: 'codex',
-        configPath: '/Users/test/.codex/hooks.json',
-        configExists: true,
-        eventCount: 2,
-        originalJson:
-          '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"cc-notice-relay --source codex --event SessionStart","statusMessage":"CC Notice: SessionStart"}]}]}}',
-        previewJson: '{"hooks":{"SessionStart":[{"hooks":[]}]}}',
-        inlineHooksWarning: null
-      });
-    }
-    if (command === 'restore_hook_config_target') {
-      const targetId = (args as { targetId: string }).targetId;
-      return Promise.resolve({
-        targetId,
-        source: 'codex',
-        configPath: '/Users/test/.codex/hooks.json',
-        backupPath: '/Users/test/.codex/hooks.json.20260609T121000.bak',
-        eventCount: 2,
-        inlineHooksWarning: null
-      });
-    }
+  if (command === 'submit_relay_event') {
+    return Promise.resolve({});
+  }
+  if (command === 'get_app_config') {
+    return Promise.resolve(defaultConfig);
+  }
+  if (command === 'check_for_app_update') {
+    return Promise.resolve({
+      currentVersion: '1.1.1',
+      latestVersion: '1.1.1',
+      status: 'up-to-date',
+      releaseName: 'CC Notice 1.1.1',
+      releaseBody: '',
+      publishedAt: '2026-09-09T00:00:00Z',
+      releaseUrl: 'https://github.com/oliverCJ/cc-notice/releases/tag/v1.1.1',
+    });
+  }
+  if (command === 'save_app_config') {
+    return Promise.resolve({
+      config: configFromInvokeArgs(args),
+      restartRequired: false,
+    });
+  }
+  if (command === 'rotate_hook_auth_token') {
     return Promise.resolve();
+  }
+  if (command === 'reset_configuration') {
+    return Promise.resolve({
+      config: defaultConfig,
+      profileState: defaultProfileState,
+      hookEventState: defaultHookEventState,
+      deviceStates: defaultDeviceRuntimeStates,
+    });
+  }
+  if (command === 'device_runtime_states') {
+    return Promise.resolve(defaultDeviceRuntimeStates);
+  }
+  if (command === 'auto_connect_registered_devices') {
+    return Promise.resolve(defaultDeviceRuntimeStates);
+  }
+  if (command === 'local_hook_server_status') {
+    return Promise.resolve({
+      running: true,
+      port: 17321,
+      bindAddress: '127.0.0.1:17321',
+      eventUrl: 'http://127.0.0.1:17321/api/v1/events',
+      healthUrl: 'http://127.0.0.1:17321/health',
+      error: null,
+    });
+  }
+  if (command === 'debug_log_entries') {
+    return Promise.resolve([
+      {
+        debugEntryId: 'debug-app-accepted',
+        source: 'codex',
+        event: 'UserPromptSubmit',
+        payload: '{"captured":false,"source":"debug-page"}',
+        result: 'accepted',
+        internalEvent: 'agent.started',
+        mappingStage: 'hardwareRule',
+        noticeCommand: {
+          commandType: 'Blink',
+          priority: 80,
+        },
+        outputs: [
+          {
+            type: 'system-notification',
+            ruleId: 'agent-started-system-notification-output',
+            command: {
+              commandType: 'ShowText',
+              text: '通知已发送',
+              priority: 90,
+            },
+          },
+          {
+            type: 'webhook',
+            ruleId: 'agent-started-webhook-output',
+            command: {
+              commandType: 'ShowText',
+              text: 'Webhook output queued',
+              priority: 70,
+            },
+          },
+        ],
+        occurredAt: '2026-06-08T18:50:00Z',
+      },
+      {
+        debugEntryId: 'debug-app-error',
+        source: 'claude-code',
+        event: 'StopFailure',
+        payload: '{"reason":"tool failed"}',
+        result: 'error',
+        internalEvent: null,
+        mappingStage: 'aiEventMapping',
+        noticeCommand: null,
+        error: 'no ai event mapping for claude-code/StopFailure',
+        occurredAt: '2026-06-08T18:51:00Z',
+      },
+    ]);
+  }
+  if (command === 'software_notice_state') {
+    return Promise.resolve({
+      lastEvent: 'agent.started',
+      lastSource: 'codex',
+    });
+  }
+  if (command === 'clear_debug_log') {
+    return Promise.resolve();
+  }
+  if (command === 'hook_event_state') {
+    return Promise.resolve(defaultHookEventState);
+  }
+  if (command === 'profile_state') {
+    return Promise.resolve(defaultProfileState);
+  }
+  if (command === 'profile_template_list') {
+    return Promise.resolve([
+      {
+        id: 'basic',
+        name: '基础映射方案',
+        description: '预设常用 AI Hook 到内部事件的映射和基础输出规则，不启用任何 Hook。',
+        recommended: true,
+      },
+    ]);
+  }
+  if (command === 'save_profile') {
+    return Promise.resolve({
+      ...defaultProfileState,
+      activeProfile: (args as { profile: unknown }).profile,
+    });
+  }
+  if (command === 'create_profile') {
+    return Promise.resolve({
+      ...defaultProfileState,
+      profiles: [
+        ...defaultProfileState.profiles,
+        {
+          id: 'focus-mode-a1b2c3d4',
+          name: (args as { profileName: string }).profileName,
+          active: false,
+        },
+      ],
+    });
+  }
+  if (command === 'duplicate_profile') {
+    return Promise.resolve({
+      ...defaultProfileState,
+      profiles: [
+        ...defaultProfileState.profiles,
+        {
+          id: 'daily-copy-a1b2c3d4',
+          name: (args as { profileName: string }).profileName,
+          active: false,
+        },
+      ],
+    });
+  }
+  if (command === 'activate_profile') {
+    return Promise.resolve(defaultProfileState);
+  }
+  if (command === 'delete_profile') {
+    return Promise.resolve(defaultProfileState);
+  }
+  if (command === 'internal_event_catalog_command') {
+    return Promise.resolve(defaultInternalEventCatalog);
+  }
+  if (command === 'create_custom_internal_event') {
+    return Promise.resolve([
+      ...defaultInternalEventCatalog,
+      {
+        id: 'review.started.userDefined',
+        title: '评审开始',
+        description: '代码评审流程开始',
+        scenario: '用户提交 review 请求',
+        builtIn: false,
+      },
+    ]);
+  }
+  if (command === 'update_custom_internal_event') {
+    return Promise.resolve(defaultInternalEventCatalog);
+  }
+  if (command === 'delete_custom_internal_event') {
+    return Promise.resolve(defaultInternalEventCatalog);
+  }
+  if (command === 'runtime_monitor_snapshot') {
+    return Promise.resolve(defaultRuntimeMonitorSnapshot);
+  }
+  if (command === 'diagnostics_snapshot') {
+    return Promise.resolve(defaultDiagnosticsSnapshot);
+  }
+  if (command === 'add_hook_project_target') {
+    return Promise.resolve({
+      ...defaultHookEventState,
+      targets: [
+        ...defaultHookEventState.targets,
+        {
+          id: 'project-codex-abc',
+          scope: 'project',
+          source: 'codex',
+          label: 'project-a',
+          projectPath: '/workspace/project-a',
+          configPath: '/workspace/project-a/.codex/hooks.json',
+          exists: false,
+          canCreate: true,
+          matchesSelectedEvents: false,
+          debugEnabled: false,
+        },
+      ],
+    });
+  }
+  if (command === 'remove_hook_config_target') {
+    return Promise.resolve(defaultHookEventState);
+  }
+  if (command === 'preview_hook_config_target') {
+    const targetId = (args as { targetId: string }).targetId;
+    const isProject = targetId === 'project-codex-abc';
+    return Promise.resolve({
+      targetId,
+      source: 'codex',
+      configPath: isProject
+        ? '/workspace/project-a/.codex/hooks.json'
+        : '/Users/test/.codex/hooks.json',
+      configExists: false,
+      eventCount: 1,
+      previewJson: '{"hooks":{"SessionStart":[{"hooks":[{"type":"command"}]}]}}',
+      inlineHooksWarning: null,
+    });
+  }
+  if (command === 'write_hook_config_target') {
+    const targetId = (args as { targetId: string }).targetId;
+    const isProject = targetId === 'project-codex-abc';
+    const configPath = isProject
+      ? '/workspace/project-a/.codex/hooks.json'
+      : '/Users/test/.codex/hooks.json';
+    return Promise.resolve({
+      targetId,
+      source: 'codex',
+      configPath,
+      backupPath: `${configPath}.20260609T120000.bak`,
+      eventCount: 1,
+      inlineHooksWarning: null,
+    });
+  }
+  if (command === 'preview_restore_hook_config_target') {
+    return Promise.resolve({
+      targetId: (args as { targetId: string }).targetId,
+      source: 'codex',
+      configPath: '/Users/test/.codex/hooks.json',
+      configExists: true,
+      eventCount: 2,
+      originalJson:
+        '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"cc-notice-relay --source codex --event SessionStart","statusMessage":"CC Notice: SessionStart"}]}]}}',
+      previewJson: '{"hooks":{"SessionStart":[{"hooks":[]}]}}',
+      inlineHooksWarning: null,
+    });
+  }
+  if (command === 'restore_hook_config_target') {
+    const targetId = (args as { targetId: string }).targetId;
+    return Promise.resolve({
+      targetId,
+      source: 'codex',
+      configPath: '/Users/test/.codex/hooks.json',
+      backupPath: '/Users/test/.codex/hooks.json.20260609T121000.bak',
+      eventCount: 2,
+      inlineHooksWarning: null,
+    });
+  }
+  return Promise.resolve();
 }
 
 async function renderApp() {
   render(<App />);
   await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('local_hook_server_status'));
 }
+
+test('desktop notice window reports renderer ready exactly once after mount', async () => {
+  window.history.replaceState({}, '', '/?desktopNoticeInstanceId=edge-1');
+
+  render(<App />);
+
+  await waitFor(() =>
+    expect(invokeMock).toHaveBeenCalledWith('desktop_notice_window_ready', {
+      request: { instanceId: 'edge-1' },
+    })
+  );
+  expect(
+    invokeMock.mock.calls.filter(([command]) => command === 'desktop_notice_window_ready')
+  ).toHaveLength(1);
+});
+
+test('main app route does not report desktop notice renderer ready', async () => {
+  await renderApp();
+
+  expect(invokeMock.mock.calls.some(([command]) => command === 'desktop_notice_window_ready')).toBe(
+    false
+  );
+});
 
 function invokeCallCount(command: string) {
   return invokeMock.mock.calls.filter(([calledCommand]) => calledCommand === command).length;
@@ -703,7 +727,7 @@ test('schedules registered device auto connection before devices page is opened'
   const deviceStatesRequest = deferredPromise<typeof defaultDeviceRuntimeStates>();
   const reconnectableDeviceStates = defaultDeviceRuntimeStates.map((state) => ({
     ...state,
-    deviceUid: 'rp2040-pico:0011223344556677'
+    deviceUid: 'rp2040-pico:0011223344556677',
   }));
   invokeMock.mockImplementation((command, args) => {
     if (command === 'device_runtime_states') {
@@ -843,13 +867,13 @@ test('saves desktop notice window bounds from runtime drag outside settings page
 
   act(() => {
     boundsChanged?.({
-      payload: { instanceId: 'desktop-notice-mascot', x: 240, y: 180, userInitiated: true }
+      payload: { instanceId: 'desktop-notice-mascot', x: 240, y: 180, userInitiated: true },
     });
   });
 
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('save_desktop_notice_window_bounds', {
-      request: { instanceId: 'desktop-notice-mascot' }
+      request: { instanceId: 'desktop-notice-mascot' },
     })
   );
 });
@@ -873,13 +897,18 @@ test('saves desktop notice window bounds from runtime resize outside settings pa
 
   act(() => {
     boundsChanged?.({
-      payload: { instanceId: 'desktop-notice-mascot', width: 320, height: 280, userInitiated: false }
+      payload: {
+        instanceId: 'desktop-notice-mascot',
+        width: 320,
+        height: 280,
+        userInitiated: false,
+      },
     });
   });
 
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('save_desktop_notice_window_bounds', {
-      request: { instanceId: 'desktop-notice-mascot' }
+      request: { instanceId: 'desktop-notice-mascot' },
     })
   );
 });
@@ -934,14 +963,14 @@ test('hook settings shows DeepSeek plugin resources only for DeepSeek Harness', 
         source: 'deepseek-harness',
         displayName: 'DeepSeek Harness',
         globalConfigPath: '/Users/test/.dsh/hook.json',
-        canCreateProjectTarget: false
+        canCreateProjectTarget: false,
       },
       {
         source: 'codex',
         displayName: 'Codex',
         globalConfigPath: '/Users/test/.codex/hooks.json',
-        canCreateProjectTarget: false
-      }
+        canCreateProjectTarget: false,
+      },
     ],
     catalog: [
       {
@@ -951,8 +980,8 @@ test('hook settings shows DeepSeek plugin resources only for DeepSeek Harness', 
         description: 'DeepSeek Harness 会话开始时触发。',
         scenario: '用于提示 AI 已进入工作状态。',
         defaultSelected: true,
-        mappedNoticeEvent: 'agent.started'
-      }
+        mappedNoticeEvent: 'agent.started',
+      },
     ],
     selected: { bySource: { 'deepseek-harness': ['SessionStart'], codex: [] } },
     targets: [
@@ -967,9 +996,9 @@ test('hook settings shows DeepSeek plugin resources only for DeepSeek Harness', 
         exists: false,
         canCreate: false,
         matchesSelectedEvents: false,
-        debugEnabled: false
-      }
-    ]
+        debugEnabled: false,
+      },
+    ],
   };
 
   invokeMock.mockImplementation((command, args) => {
@@ -977,7 +1006,7 @@ test('hook settings shows DeepSeek plugin resources only for DeepSeek Harness', 
       return Promise.resolve({
         ...defaultConfig,
         hookEventSelections: deepseekHookEventState.selected,
-        hookConfigTargets: deepseekHookEventState.targets
+        hookConfigTargets: deepseekHookEventState.targets,
       });
     }
     if (command === 'hook_event_state') {
@@ -1013,9 +1042,7 @@ test('hook settings shows DeepSeek plugin resources only for DeepSeek Harness', 
 
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Codex' }));
   expect(screen.queryByText('DeepSeek Harness 插件')).not.toBeInTheDocument();
-  expect(
-    screen.queryByText(/请先在 DSH 中安装并启用 dsh-notice-hooks/)
-  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/请先在 DSH 中安装并启用 dsh-notice-hooks/)).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'GitHub' })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: 'npm' })).not.toBeInTheDocument();
 });
@@ -1044,17 +1071,17 @@ test('hook settings selects events, previews and writes global target only', asy
       selections: {
         bySource: {
           codex: ['SessionStart', 'UserPromptSubmit', 'SubagentStart'],
-          'claude-code': ['StopFailure']
-        }
-      }
+          'claude-code': ['StopFailure'],
+        },
+      },
     })
   );
   expect(invokeMock).not.toHaveBeenCalledWith(
     'save_profile',
     expect.objectContaining({
       profile: expect.objectContaining({
-        enabledHookEvents: expect.any(Array)
-      })
+        enabledHookEvents: expect.any(Array),
+      }),
     })
   );
 
@@ -1064,7 +1091,7 @@ test('hook settings selects events, previews and writes global target only', asy
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('preview_hook_config_target', {
       targetId: 'global-codex',
-      debug: true
+      debug: true,
     })
   );
   const dialog = await screen.findByRole('dialog', { name: '配置预览：Codex 全局配置' });
@@ -1076,7 +1103,7 @@ test('hook settings selects events, previews and writes global target only', asy
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('write_hook_config_target', {
       targetId: 'global-codex',
-      debug: true
+      debug: true,
     })
   );
 
@@ -1087,9 +1114,7 @@ test('hook settings selects events, previews and writes global target only', asy
 test('checks for app updates once after startup without rechecking when settings opens', async () => {
   await renderApp();
 
-  await waitFor(() =>
-    expect(invokeMock).toHaveBeenCalledWith('check_for_app_update')
-  );
+  await waitFor(() => expect(invokeMock).toHaveBeenCalledWith('check_for_app_update'));
   const checkCount = invokeMock.mock.calls.filter(
     ([command]) => command === 'check_for_app_update'
   ).length;
@@ -1110,7 +1135,7 @@ test('hook settings previews managed hook restore before confirming file changes
           target.id === 'global-codex'
             ? { ...target, exists: true, enabled: true, matchesSelectedEvents: true }
             : target
-        )
+        ),
       });
     }
     if (command === 'preview_restore_hook_config_target') {
@@ -1123,7 +1148,7 @@ test('hook settings previews managed hook restore before confirming file changes
         originalJson:
           '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"cc-notice-relay --source codex --event SessionStart","statusMessage":"CC Notice: SessionStart"}]}]}}',
         previewJson: '{"hooks":{"SessionStart":[{"hooks":[]}]}}',
-        inlineHooksWarning: null
+        inlineHooksWarning: null,
       });
     }
     if (command === 'restore_hook_config_target') {
@@ -1133,7 +1158,7 @@ test('hook settings previews managed hook restore before confirming file changes
         configPath: '/Users/test/.codex/hooks.json',
         backupPath: '/Users/test/.codex/hooks.json.20260609T121000.bak',
         eventCount: 2,
-        inlineHooksWarning: null
+        inlineHooksWarning: null,
       });
     }
     return defaultInvoke(command, args);
@@ -1153,11 +1178,11 @@ test('hook settings previews managed hook restore before confirming file changes
 
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('preview_restore_hook_config_target', {
-      targetId: 'global-codex'
+      targetId: 'global-codex',
     })
   );
   expect(invokeMock).not.toHaveBeenCalledWith('restore_hook_config_target', {
-    targetId: 'global-codex'
+    targetId: 'global-codex',
   });
 
   const dialog = await screen.findByRole('dialog', { name: '还原预览：Codex 全局配置' });
@@ -1172,7 +1197,7 @@ test('hook settings previews managed hook restore before confirming file changes
 
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('restore_hook_config_target', {
-      targetId: 'global-codex'
+      targetId: 'global-codex',
     })
   );
 });
@@ -1193,17 +1218,19 @@ test('hook settings previews warning before enabling global target switch', asyn
   await waitFor(() =>
     expect(invokeMock).toHaveBeenCalledWith('preview_hook_config_target', {
       targetId: 'global-codex',
-      debug: true
+      debug: true,
     })
   );
   expect(invokeMock).not.toHaveBeenCalledWith('write_hook_config_target', {
     targetId: 'global-codex',
-    debug: true
+    debug: true,
   });
 
   const dialog = await screen.findByRole('dialog', { name: '配置预览：Codex 全局配置' });
   expect(
-    within(dialog).getByText('启用全局配置会修改全局 Hook 文件，并自动禁用同源项目配置，避免重复上报。')
+    within(dialog).getByText(
+      '启用全局配置会修改全局 Hook 文件，并自动禁用同源项目配置，避免重复上报。'
+    )
   ).toBeInTheDocument();
 });
 
@@ -1225,9 +1252,9 @@ test('hook settings hides legacy project target from normal target list', async 
             exists: true,
             canCreate: true,
             matchesSelectedEvents: true,
-            debugEnabled: true
-          }
-        ]
+            debugEnabled: true,
+          },
+        ],
       });
     }
     if (command === 'submit_relay_event') {
@@ -1239,7 +1266,7 @@ test('hook settings hides legacy project target from normal target list', async 
     if (command === 'save_app_config') {
       return Promise.resolve({
         config: configFromInvokeArgs(args),
-        restartRequired: false
+        restartRequired: false,
       });
     }
     if (command === 'local_hook_server_status') {
@@ -1249,7 +1276,7 @@ test('hook settings hides legacy project target from normal target list', async 
         bindAddress: '127.0.0.1:17321',
         eventUrl: 'http://127.0.0.1:17321/api/v1/events',
         healthUrl: 'http://127.0.0.1:17321/health',
-        error: null
+        error: null,
       });
     }
     if (command === 'debug_log_entries') {
@@ -1275,7 +1302,7 @@ test('hook settings hides legacy project target from normal target list', async 
         configExists: true,
         eventCount: 2,
         previewJson: '{"hooks":{}}',
-        inlineHooksWarning: null
+        inlineHooksWarning: null,
       });
     }
     return defaultInvoke(command, args);
@@ -1312,8 +1339,8 @@ test('debug page submits test event refreshes state and clears log', async () =>
       source: 'codex',
       event: 'UserPromptSubmit',
       payload: JSON.stringify({ captured: false, source: 'debug-page' }, null, 2),
-      occurredAt: expect.any(String)
-    }
+      occurredAt: expect.any(String),
+    },
   });
 
   await act(async () => {
@@ -1325,7 +1352,9 @@ test('debug page submits test event refreshes state and clears log', async () =>
   expect(within(detailDialog).getByText('生命周期摘要')).toBeInTheDocument();
   expect(within(detailDialog).getByText('输出执行')).toBeInTheDocument();
   expect(within(detailDialog).getByText('system-notification')).toBeInTheDocument();
-  expect(within(detailDialog).getByText('agent-started-system-notification-output')).toBeInTheDocument();
+  expect(
+    within(detailDialog).getByText('agent-started-system-notification-output')
+  ).toBeInTheDocument();
   expect(within(detailDialog).getByText('webhook')).toBeInTheDocument();
   expect(within(detailDialog).getByText('agent-started-webhook-output')).toBeInTheDocument();
   expect(within(detailDialog).getByRole('textbox')).toHaveValue(
@@ -1361,8 +1390,8 @@ test('debug page closes test dialog when submitted event is rejected by mapping'
             mappingStage: 'aiEventMapping',
             noticeCommand: null,
             error: 'no ai event mapping for codex/UserPromptSubmit',
-            occurredAt: '2026-06-08T18:52:00Z'
-          }
+            occurredAt: '2026-06-08T18:52:00Z',
+          },
         ]);
       }
       if (command === 'get_app_config') {
@@ -1371,7 +1400,7 @@ test('debug page closes test dialog when submitted event is rejected by mapping'
       if (command === 'save_app_config') {
         return Promise.resolve({
           config: configFromInvokeArgs(args),
-          restartRequired: false
+          restartRequired: false,
         });
       }
       if (command === 'local_hook_server_status') {
@@ -1381,7 +1410,7 @@ test('debug page closes test dialog when submitted event is rejected by mapping'
           bindAddress: '127.0.0.1:17321',
           eventUrl: 'http://127.0.0.1:17321/api/v1/events',
           healthUrl: 'http://127.0.0.1:17321/health',
-          error: null
+          error: null,
         });
       }
       if (command === 'software_notice_state') {
@@ -1423,7 +1452,9 @@ test('debug page closes test dialog when submitted event is rejected by mapping'
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: '发送测试事件' })).not.toBeInTheDocument()
     );
-    expect(await screen.findByText('no ai event mapping for codex/UserPromptSubmit')).toBeInTheDocument();
+    expect(
+      await screen.findByText('no ai event mapping for codex/UserPromptSubmit')
+    ).toBeInTheDocument();
     expect(consoleInfoSpy).toHaveBeenCalledWith(
       'debug test event rejected; refreshing debug log',
       'no ai event mapping for codex/UserPromptSubmit'
@@ -1489,7 +1520,7 @@ test('debug page filters entries by source event and keyword', async () => {
 
   await act(async () => {
     fireEvent.change(screen.getByLabelText('关键字'), {
-      target: { value: 'tool failed' }
+      target: { value: 'tool failed' },
     });
   });
   expect(screen.queryByText('UserPromptSubmit')).not.toBeInTheDocument();
@@ -1522,7 +1553,7 @@ test('rules page manages profiles and saves mappings', async () => {
   await act(async () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: '可视化配置' }), {
       button: 0,
-      ctrlKey: false
+      ctrlKey: false,
     });
   });
   fireEvent.click(screen.getByRole('button', { name: /输出规则/ }));
@@ -1532,7 +1563,7 @@ test('rules page manages profiles and saves mappings', async () => {
   await act(async () => {
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'AI事件映射' }), {
       button: 0,
-      ctrlKey: false
+      ctrlKey: false,
     });
   });
   expect(await screen.findByText('SessionStart')).toBeInTheDocument();
@@ -1540,7 +1571,7 @@ test('rules page manages profiles and saves mappings', async () => {
   fireEvent.click(screen.getByRole('button', { name: '新建' }));
   const createDialog = await screen.findByRole('dialog', { name: '新建配置方案' });
   fireEvent.change(within(createDialog).getByLabelText('方案名称'), {
-    target: { value: '专注模式' }
+    target: { value: '专注模式' },
   });
   await act(async () => {
     fireEvent.click(within(createDialog).getByRole('button', { name: '新建' }));
@@ -1548,7 +1579,7 @@ test('rules page manages profiles and saves mappings', async () => {
   expect(invokeMock).toHaveBeenCalledWith('create_profile', {
     profileId: '',
     profileName: '专注模式',
-    template: 'basic'
+    template: 'basic',
   });
 });
 
@@ -1558,13 +1589,13 @@ test('rules visual workflow opens hook settings from empty global hook settings'
     if (command === 'get_app_config') {
       return Promise.resolve({
         ...defaultConfig,
-        hookEventSelections: emptyHookSelections
+        hookEventSelections: emptyHookSelections,
       });
     }
     if (command === 'hook_event_state') {
       return Promise.resolve({
         ...defaultHookEventState,
-        selected: emptyHookSelections
+        selected: emptyHookSelections,
       });
     }
     if (command === 'profile_state') {
@@ -1574,8 +1605,8 @@ test('rules visual workflow opens hook settings from empty global hook settings'
           ...defaultProfileState.activeProfile,
           enabledHookEvents: defaultProfileState.activeProfile.enabledHookEvents,
           aiEventMappings: [],
-          hardwareRules: []
-        }
+          hardwareRules: [],
+        },
       });
     }
     return defaultInvoke(command, args);
@@ -1600,16 +1631,16 @@ test('rules page refreshes internal event catalog after creating custom internal
   fireEvent.click(screen.getByRole('button', { name: '新增自定义事件' }));
   const dialog = await screen.findByRole('dialog', { name: '新增自定义内部事件' });
   fireEvent.change(within(dialog).getByLabelText('事件标识前缀'), {
-    target: { value: 'review.started' }
+    target: { value: 'review.started' },
   });
   fireEvent.change(within(dialog).getByLabelText('备注名称'), {
-    target: { value: '评审开始' }
+    target: { value: '评审开始' },
   });
   fireEvent.change(within(dialog).getByLabelText('描述'), {
-    target: { value: '代码评审流程开始' }
+    target: { value: '代码评审流程开始' },
   });
   fireEvent.change(within(dialog).getByLabelText('使用场景'), {
-    target: { value: '用户提交 review 请求' }
+    target: { value: '用户提交 review 请求' },
   });
 
   await act(async () => {
@@ -1622,8 +1653,8 @@ test('rules page refreshes internal event catalog after creating custom internal
         idPrefix: 'review.started',
         title: '评审开始',
         description: '代码评审流程开始',
-        scenario: '用户提交 review 请求'
-      }
+        scenario: '用户提交 review 请求',
+      },
     })
   );
   expect(await screen.findByText('review.started.userDefined')).toBeInTheDocument();
@@ -1643,8 +1674,8 @@ test('settings saves port language and rotates hook token', async () => {
   expect(invokeMock).toHaveBeenCalledWith('save_app_config', {
     config: {
       ...defaultConfig,
-      localHookServer: { port: 18080 }
-    }
+      localHookServer: { port: 18080 },
+    },
   });
 
   await act(async () => {
@@ -1661,8 +1692,8 @@ test('settings saves port language and rotates hook token', async () => {
     config: {
       ...defaultConfig,
       localHookServer: { port: 18080 },
-      ui: { language: 'en-US', themeMode: 'system' }
-    }
+      ui: { language: 'en-US', themeMode: 'system' },
+    },
   });
   expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
@@ -1671,8 +1702,9 @@ test('settings saves port language and rotates hook token', async () => {
 
 test('settings serializes app config saves to avoid stale config overwrites', async () => {
   const saveRequests: unknown[] = [];
-  const saveDeferreds: Array<ReturnType<typeof deferredPromise<{ config: unknown; restartRequired: boolean }>>> =
-    [];
+  const saveDeferreds: Array<
+    ReturnType<typeof deferredPromise<{ config: unknown; restartRequired: boolean }>>
+  > = [];
   invokeMock.mockImplementation((command, args) => {
     if (command === 'save_app_config') {
       const saveDeferred = deferredPromise<{ config: unknown; restartRequired: boolean }>();
@@ -1701,7 +1733,7 @@ test('settings serializes app config saves to avoid stale config overwrites', as
   await act(async () => {
     saveDeferreds[0].resolve({
       config: saveRequests[0],
-      restartRequired: false
+      restartRequired: false,
     });
     await Promise.resolve();
   });
@@ -1713,14 +1745,14 @@ test('settings serializes app config saves to avoid stale config overwrites', as
       closeBehavior: 'exit',
       startupMode: 'normal',
       launchAtLogin: false,
-      hideWindowOnLoginLaunch: true
-    }
+      hideWindowOnLoginLaunch: true,
+    },
   });
 
   await act(async () => {
     saveDeferreds[1].resolve({
       config: saveRequests[1],
-      restartRequired: false
+      restartRequired: false,
     });
     await Promise.resolve();
   });
@@ -1735,7 +1767,9 @@ test('settings resets device configuration after confirmation', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: '重置设备配置' }));
   const dialog = await screen.findByRole('alertdialog', { name: '重置设备配置' });
-  expect(within(dialog).getByText(/将设备列表和设备通道恢复为默认 RP2040 Pico 配置/)).toBeInTheDocument();
+  expect(
+    within(dialog).getByText(/将设备列表和设备通道恢复为默认 RP2040 Pico 配置/)
+  ).toBeInTheDocument();
 
   await act(async () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '确认重置' }));

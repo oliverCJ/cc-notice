@@ -34,7 +34,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-shell = "2"
 thiserror = "2"
 time = { version = "0.3", features = ["formatting", "local-offset", "macros"] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 tracing = "0.1"
 tracing-subscriber = "0.3"
 unicode-normalization = "0.1"
@@ -43,6 +43,10 @@ uuid = { version = "1", features = ["v4"] }
 visioncortex = "0.8.0"
 vtracer = "0.6.5"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-graphics = "0.25"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }

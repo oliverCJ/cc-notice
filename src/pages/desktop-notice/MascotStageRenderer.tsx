@@ -4,15 +4,14 @@ import { DotLottieReact, setWasmUrl } from '@lottiefiles/dotlottie-react';
 import dotLottieWasmUrl from '@lottiefiles/dotlottie-web/dotlottie-player.wasm?url';
 import {
   normalizeDesktopMascotPlaybackWindowMs,
-  type DesktopNoticeWindowPayload
+  type DesktopNoticeWindowPayload,
 } from '@/domain/desktopNotice';
 import {
   DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS,
   desktopMascotBubbleFontCssFamily,
-  desktopMascotActionLoop,
   desktopMascotRuntimePackById,
-  type DesktopMascotAction
 } from '@/domain/desktopMascot';
+import { resolveBuiltInMascotPlayback } from '@/domain/mascotRenderer';
 import { desktopMascotAnimationPath } from './desktopMascotAssets';
 
 setWasmUrl(dotLottieWasmUrl);
@@ -26,11 +25,13 @@ type MascotStageRendererProps = {
 export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
   const mascot = payload.mascot;
   const pack = mascot
-    ? payload.resolvedMascotPack ?? desktopMascotRuntimePackById(mascot.assetPackId)
+    ? (payload.resolvedMascotPack ?? desktopMascotRuntimePackById(mascot.assetPackId))
     : null;
   const requestedState = payload.mascotState ?? mascot?.idleState ?? 'idle';
   const [forceIdleAfterOnce, setForceIdleAfterOnce] = useState(false);
   const [freezeGifFrame, setFreezeGifFrame] = useState(false);
+  const [interactionActionId, setInteractionActionId] = useState<string | null>(null);
+  const interactionResetTimerRef = useRef<number | null>(null);
   const gifImageRef = useRef<HTMLImageElement | null>(null);
   const gifFreezeCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const idleActions = useMemo(
@@ -40,9 +41,32 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
   const shouldRotateIdleActions =
     !payload.mascotActionId && requestedState === 'idle' && idleActions.length > 1;
   const [rotatingIdleActionId, setRotatingIdleActionId] = useState<string | null>(null);
-  const requestedAction = pack ? selectMascotAction(pack.actions, payload.mascotActionId, requestedState, mascot?.idleState) : null;
-  const effectivePlayMode = resolveEffectiveMascotPlayMode(requestedAction, payload.mascotPlayMode);
+  const requestedPlayback = pack
+    ? resolveBuiltInMascotPlayback(pack, {
+        actionId: payload.mascotActionId,
+        state: requestedState,
+        idleState: mascot?.idleState,
+        playMode: payload.mascotPlayMode,
+      })
+    : null;
+  const effectivePlayMode = requestedPlayback?.ok ? requestedPlayback.plan.playMode : 'default';
   const playbackWindowMs = normalizeDesktopMascotPlaybackWindowMs(payload.mascotPlaybackWindowMs);
+
+  useEffect(() => {
+    setInteractionActionId(null);
+    if (interactionResetTimerRef.current) {
+      window.clearTimeout(interactionResetTimerRef.current);
+      interactionResetTimerRef.current = null;
+    }
+  }, [payload.instanceId, payload.mascotActionId, requestedState]);
+
+  useEffect(() => {
+    return () => {
+      if (interactionResetTimerRef.current) {
+        window.clearTimeout(interactionResetTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!shouldRotateIdleActions) {
@@ -52,7 +76,7 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
     setRotatingIdleActionId((current) =>
       current && idleActions.some((action) => action.id === current)
         ? current
-        : idleActions[0]?.id ?? null
+        : (idleActions[0]?.id ?? null)
     );
     const timer = window.setInterval(() => {
       setRotatingIdleActionId((current) => nextIdleActionId(idleActions, current));
@@ -73,13 +97,16 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
     if (!payload.mascotActionId && requestedState === 'idle') {
       return;
     }
-    const timer = window.setTimeout(() => {
-      if (effectivePlayMode === 'once-then-idle') {
-        setForceIdleAfterOnce(true);
-        return;
-      }
-      setFreezeGifFrame(true);
-    }, Math.min(payload.durationMs ?? playbackWindowMs, playbackWindowMs));
+    const timer = window.setTimeout(
+      () => {
+        if (effectivePlayMode === 'once-then-idle') {
+          setForceIdleAfterOnce(true);
+          return;
+        }
+        setFreezeGifFrame(true);
+      },
+      Math.min(payload.durationMs ?? playbackWindowMs, playbackWindowMs)
+    );
     return () => window.clearTimeout(timer);
   }, [
     effectivePlayMode,
@@ -87,7 +114,7 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
     payload.durationMs,
     payload.mascotActionId,
     playbackWindowMs,
-    requestedState
+    requestedState,
   ]);
 
   useEffect(() => {
@@ -121,24 +148,58 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
 
   const effectiveRequestedState = forceIdleAfterOnce ? mascot.idleState : requestedState;
   const effectiveActionId = forceIdleAfterOnce ? null : payload.mascotActionId;
-  const action =
-    (!forceIdleAfterOnce && shouldRotateIdleActions
-      ? idleActions.find((item) => item.id === rotatingIdleActionId) ?? idleActions[0]
-      : null) ??
-    selectMascotAction(pack.actions, effectiveActionId, effectiveRequestedState, mascot.idleState);
-  if (!action) {
-    return <MascotError message="精灵动作不存在" />;
+  const rotatingActionId =
+    !forceIdleAfterOnce && shouldRotateIdleActions
+      ? (idleActions.find((item) => item.id === rotatingIdleActionId)?.id ?? idleActions[0]?.id)
+      : null;
+  const playback = resolveBuiltInMascotPlayback(pack, {
+    actionId: interactionActionId ?? rotatingActionId ?? effectiveActionId,
+    state: effectiveRequestedState,
+    idleState: mascot.idleState,
+    playMode: forceIdleAfterOnce ? 'default' : payload.mascotPlayMode,
+  });
+  if (!playback.ok) {
+    return <MascotError message={mascotRendererDiagnosticMessage(playback.diagnostic.code)} />;
   }
-  const animationUrl = desktopMascotAnimationUrl(pack, action.animation);
+  const animationUrl = desktopMascotAnimationUrl(pack, playback.plan.animationId);
   if (!animationUrl) {
     return <MascotError message="精灵动画资源不存在" />;
   }
   const bubbleFontSizePx = clampBubbleFontSize(mascot.bubbleFontSizePx);
 
+  function handleInteractionHover() {
+    if (mascot?.interactionEnabled && pack?.interactions.hoverActionId) {
+      setInteractionActionId(pack.interactions.hoverActionId);
+    }
+  }
+
+  function handleInteractionLeave() {
+    if (!interactionResetTimerRef.current) {
+      setInteractionActionId(null);
+    }
+  }
+
+  function handleInteractionClick() {
+    if (!mascot?.interactionEnabled || !pack?.interactions.clickActionId) {
+      return;
+    }
+    setInteractionActionId(pack.interactions.clickActionId);
+    if (interactionResetTimerRef.current) {
+      window.clearTimeout(interactionResetTimerRef.current);
+    }
+    interactionResetTimerRef.current = window.setTimeout(() => {
+      interactionResetTimerRef.current = null;
+      setInteractionActionId(null);
+    }, playbackWindowMs);
+  }
+
   return (
     <section
       data-testid="desktop-mascot-stage"
       data-tauri-drag-region=""
+      onMouseEnter={handleInteractionHover}
+      onMouseLeave={handleInteractionLeave}
+      onClick={handleInteractionClick}
       className="relative isolate h-full w-full overflow-hidden bg-transparent"
       aria-label={payload.name}
     >
@@ -167,7 +228,7 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
         <DotLottieReact
           src={animationUrl}
           autoplay
-          loop={resolveMascotLoop(action, payload.mascotPlayMode)}
+          loop={playback.plan.loop}
           className="relative z-0 h-full w-full"
         />
       )}
@@ -177,7 +238,7 @@ export function MascotStageRenderer({ payload }: MascotStageRendererProps) {
           className={`desktop-mascot-bubble pointer-events-none absolute z-20 max-w-[150px] whitespace-pre-line rounded-[18px] border border-[#f2d8c6] bg-[#fffaf3]/95 px-3.5 py-2.5 font-semibold leading-[1.35] text-[#6b3f32] shadow-[0_8px_20px_rgba(99,56,38,0.16)] ring-1 ring-white/75 ${bubblePlacementClass(mascot.bubblePlacement)}`}
           style={{
             fontFamily: desktopMascotBubbleFontCssFamily(mascot.bubbleFontId),
-            fontSize: `${bubbleFontSizePx}px`
+            fontSize: `${bubbleFontSizePx}px`,
           }}
         >
           <span className="relative z-10 block">{payload.mascotBubbleText}</span>
@@ -199,44 +260,6 @@ function clampBubbleFontSize(value: number | null | undefined): number {
   return Math.min(
     DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.max,
     Math.max(DESKTOP_MASCOT_BUBBLE_FONT_SIZE_LIMITS.min, value)
-  );
-}
-
-function resolveMascotLoop(
-  action: DesktopMascotAction,
-  playMode: DesktopNoticeWindowPayload['mascotPlayMode']
-): boolean {
-  const effectivePlayMode = resolveEffectiveMascotPlayMode(action, playMode);
-  if (effectivePlayMode === 'loop') {
-    return true;
-  }
-  if (effectivePlayMode === 'once-then-hold' || effectivePlayMode === 'once-then-idle') {
-    return false;
-  }
-  return desktopMascotActionLoop(action);
-}
-
-function resolveEffectiveMascotPlayMode(
-  action: DesktopMascotAction | null,
-  playMode: DesktopNoticeWindowPayload['mascotPlayMode']
-): DesktopNoticeWindowPayload['mascotPlayMode'] {
-  if (playMode && playMode !== 'default') {
-    return playMode;
-  }
-  return action?.playMode ?? 'default';
-}
-
-function selectMascotAction(
-  actions: DesktopMascotAction[],
-  actionId: string | null | undefined,
-  state: string | null | undefined,
-  idleState: string | null | undefined
-): DesktopMascotAction | null {
-  return (
-    actions.find((item) => item.id === actionId) ??
-    actions.find((item) => item.state === state) ??
-    actions.find((item) => item.state === idleState) ??
-    null
   );
 }
 
@@ -283,6 +306,16 @@ function bubbleTailClass(placement: string) {
     return '-bottom-1 left-1/2 -translate-x-1/2';
   }
   return '-bottom-1 right-7';
+}
+
+function mascotRendererDiagnosticMessage(code: string) {
+  if (code === 'MASCOT_RENDERER_ACTION_NOT_FOUND') {
+    return '精灵动作不存在';
+  }
+  if (code === 'MASCOT_RENDERER_ASSET_NOT_FOUND') {
+    return '精灵动画资源不存在';
+  }
+  return '精灵渲染器不可用';
 }
 
 function MascotError({ message }: { message: string }) {

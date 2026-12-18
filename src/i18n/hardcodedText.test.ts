@@ -5,6 +5,20 @@ import { describe, expect, test } from 'vitest';
 const SRC_ROOT = resolve(__dirname, '..');
 
 const checkedFiles = [
+  'pages/desktop-pet/DesktopPetCanvasRenderer.tsx',
+  'pages/desktop-pet/DesktopPetSettingsPage.tsx',
+  'pages/desktop-pet/DesktopPetRuntimePanel.tsx',
+  'pages/desktop-pet/DesktopPetInputPrivacyPanel.tsx',
+  'pages/desktop-pet/DesktopPetWindow.tsx',
+  'pages/desktop-pet/PetAppearance.tsx',
+  'pages/desktop-pet/PetReactionFields.tsx',
+  'pages/desktop-pet/DesktopPetPluginPanel.tsx',
+  'pages/desktop-pet/DesktopPetDiagnosticsPanel.tsx',
+  'pages/desktop-pet/DesktopPetProtocolTestRenderer.tsx',
+  'pages/desktop-pet/RedPanda.tsx',
+  'pages/settings/SettingsHubPage.tsx',
+  'pages/desktop-pet/characters.ts',
+  'domain/petReaction.ts',
   'pages/setup-wizard/SetupWizardPage.tsx',
   'pages/setup-wizard/components/HookServiceStep.tsx',
   'pages/setup-wizard/components/HookSetupStep.tsx',

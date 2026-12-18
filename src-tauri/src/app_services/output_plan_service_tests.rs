@@ -1249,6 +1249,7 @@ fn custom_rule(id: &str, internal_event: &str, priority: u8) -> HardwareRule {
 
 fn output_with_type(output_type: HardwareOutputType) -> HardwareOutput {
     HardwareOutput {
+        pet_reaction: None,
         output_type,
         channel_actions: Vec::new(),
         duration_ms: None,
@@ -1327,6 +1328,7 @@ fn device_channel_action(
 
 fn display_output(device_id: &str, status: &str, title: &str, message: &str) -> HardwareOutput {
     HardwareOutput {
+        pet_reaction: None,
         output_type: HardwareOutputType::Display,
         channel_actions: vec![],
         duration_ms: Some(5000),

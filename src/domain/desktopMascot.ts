@@ -75,6 +75,35 @@ export type DesktopMascotRuntimePack = DesktopMascotAssetPack & {
   source: DesktopMascotPackSource;
 };
 
+export type MascotAssetManifest = {
+  schemaVersion: 'mascot-asset/v1';
+  id: string;
+  version: string;
+  renderer: DesktopMascotRenderer;
+  source: DesktopMascotPackSource;
+  license: string | null;
+  sha256: string | null;
+  legacy: boolean;
+  payload: DesktopMascotAssetPack;
+};
+
+export function normalizeLegacyMascotAssetPack(
+  pack: DesktopMascotAssetPack,
+  source: DesktopMascotPackSource
+): MascotAssetManifest {
+  return {
+    schemaVersion: 'mascot-asset/v1',
+    id: pack.id,
+    version: pack.version,
+    renderer: pack.renderer,
+    source,
+    license: null,
+    sha256: null,
+    legacy: true,
+    payload: pack
+  };
+}
+
 export type CustomMascotDiagnostic = {
   packId?: string | null;
   path: string;

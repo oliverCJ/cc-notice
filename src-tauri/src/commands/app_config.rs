@@ -585,6 +585,11 @@ mod tests {
                 DeviceTransportMonitorService::default(),
             )),
             desktop_notice_service: std::sync::Mutex::new(DesktopNoticeService::default()),
+            desktop_pet_input_service: crate::test_support::test_pet_input(),
+            desktop_surface_service: Default::default(),
+            mascot_event_service: Default::default(),
+            mascot_plugin_hosts: Default::default(),
+            mascot_plugin_service: crate::test_support::test_pet_plugins(),
             runtime_monitor_service: Arc::new(std::sync::Mutex::new(
                 RuntimeMonitorService::default(),
             )),

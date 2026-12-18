@@ -44,9 +44,11 @@ pub fn app_home_dir_for_user(home: &Path) -> PathBuf {
 pub fn app_cache_dir() -> Result<PathBuf, String> {
     #[cfg(target_os = "windows")]
     {
-        let local_app_data =
-            std::env::var_os("LOCALAPPDATA").ok_or_else(|| "LOCALAPPDATA is not available".to_string())?;
-        return Ok(app_cache_dir_for_local_app_data(&PathBuf::from(local_app_data)));
+        let local_app_data = std::env::var_os("LOCALAPPDATA")
+            .ok_or_else(|| "LOCALAPPDATA is not available".to_string())?;
+        return Ok(app_cache_dir_for_local_app_data(&PathBuf::from(
+            local_app_data,
+        )));
     }
 
     #[cfg(not(target_os = "windows"))]
@@ -130,7 +132,10 @@ mod tests {
         let app_cache = app_cache_dir_for_user(Path::new("/Users/alice"));
 
         assert_eq!(
-            Path::new("/Users/alice").join("Library").join("Caches").join("cc-notice"),
+            Path::new("/Users/alice")
+                .join("Library")
+                .join("Caches")
+                .join("cc-notice"),
             app_cache
         );
     }
@@ -140,14 +145,16 @@ mod tests {
     fn app_cache_uses_hidden_cache_directory_under_user_home() {
         let app_cache = app_cache_dir_for_user(Path::new("/Users/alice"));
 
-        assert_eq!(Path::new("/Users/alice").join(".cache").join("cc-notice"), app_cache);
+        assert_eq!(
+            Path::new("/Users/alice").join(".cache").join("cc-notice"),
+            app_cache
+        );
     }
 
     #[test]
     fn app_cache_uses_local_app_data_cache_directory_on_windows() {
-        let app_cache = app_cache_dir_for_local_app_data(Path::new(
-            r"C:\Users\alice\AppData\Local",
-        ));
+        let app_cache =
+            app_cache_dir_for_local_app_data(Path::new(r"C:\Users\alice\AppData\Local"));
 
         assert_eq!(
             Path::new(r"C:\Users\alice\AppData\Local")

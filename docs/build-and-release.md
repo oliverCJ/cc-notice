@@ -2,7 +2,7 @@
 
 ## 版本规则
 
-当前正式版本为 `1.2.1`。后续常规功能和修复优先升级小版本号，例如 `1.2.2`、`1.2.3`；只有出现明确不兼容变更、发布策略重构或重大功能边界调整时，才升级中版本或大版本。
+当前正式版本为 `1.3.0`。后续常规功能和修复优先升级小版本号，例如 `1.3.1`、`1.3.2`；只有出现明确不兼容变更、发布策略重构或重大功能边界调整时，才升级中版本或大版本。
 
 发版前必须同步以下位置的版本号：
 
@@ -217,6 +217,24 @@ relay 安装/覆盖逻辑测试：
 cargo test --manifest-path src-tauri/Cargo.toml app_services::tool_bin_service -- --nocapture
 ```
 
+桌宠插件平台发布门禁：
+
+```bash
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml \
+  --test desktop_pet_startup --test desktop_pet_input_contract \
+  --test desktop_pet_input_service --test desktop_pet_input_macos_contract \
+  --test desktop_pet_hook_reaction --test desktop_pet_test_session \
+  --test desktop_surface_service \
+  --test mascot_event_service \
+  --test mascot_external_renderer \
+  --test mascot_package_service \
+  --test mascot_plugin_host \
+  --test mascot_plugin_service
+```
+
+五只内置桌宠使用项目内 SVG 图层与程序动画，不需要额外渲染器。保留通用插件权限、资源完整性测试及第三方声明检查。外部插件及资源仍须独立确认许可。
+
 ## 固件发布边界
 
 app 仓库发布包继续内置 `src-tauri/assets/firmware` 目录下的固件产物和 `manifest.json`。用户构建软件时不需要安装 Arduino CLI、Pico SDK、STM32CubeProgrammer 等固件编译工具链；这些工具链只由维护者在本地构建固件时使用。
@@ -229,8 +247,8 @@ app 仓库发布包继续内置 `src-tauri/assets/firmware` 目录下的固件�
 
 当前包含两个 workflow：
 
-- `.github/workflows/ci.yml`：在 macOS、Windows、Linux 上执行 `npm ci`、`npm run test`、`npm run build` 和 `cargo check --manifest-path src-tauri/Cargo.toml`。
-- `.github/workflows/release.yml`：在 tag `v*` 时构建 macOS Intel、macOS Apple Silicon 和 Windows 安装包，上传 workflow artifact，并创建 draft GitHub Release；手动触发时可选择 `all`、`windows` 或 `macos`，便于只验证指定平台安装包。
+- `.github/workflows/ci.yml`：在 macOS 和 Windows 上执行 `npm ci`、前端全量测试、前端构建、桌宠 Rust 集成测试和 `cargo check --manifest-path src-tauri/Cargo.toml`。
+- `.github/workflows/release.yml`：先检查第三方声明、桌宠输入、通知、窗口及通用插件集成测试，再在 tag `v*` 时构建 macOS Intel、macOS Apple Silicon 和 Windows 安装包，上传 workflow artifact，并创建 draft GitHub Release；手动触发时可选择 `all`、`windows` 或 `macos`，便于只验证指定平台安装包。
 
 macOS Release 分别使用 `npm run package:mac:x64` 和 `npm run package:mac:arm64`，产出适配 Intel 芯片和 Apple Silicon 芯片的两个安装包；随包 relay 仍会先合成为 universal 二进制，确保辅助进程在两类芯片上都可运行。Windows Release 使用 `npx tauri build --bundles nsis`，只发布 NSIS `.exe` 安装包，并使用 `installMode: "both"` 让安装器提供当前用户/所有用户安装选择和安装路径相关流程；该模式会触发管理员权限。当前 Release 暂停 Linux 发布；恢复 Linux 发布前，需要先补齐 Linux 测试平台、Release workflow 和 README 说明。
 

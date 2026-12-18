@@ -6,7 +6,7 @@ import type { DesktopNoticeWindowPayload } from '@/domain/desktopNotice';
 const mocks = vi.hoisted(() => ({
   resizeListeners: [] as Array<(event: { payload: { width: number; height: number } }) => void>,
   moveListeners: [] as Array<(event: { payload: { x: number; y: number } }) => void>,
-  emit: vi.fn().mockResolvedValue(undefined)
+  emit: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -19,25 +19,26 @@ vi.mock('@tauri-apps/api/window', () => ({
     onMoved: vi.fn((handler) => {
       mocks.moveListeners.push(handler);
       return Promise.resolve(vi.fn());
-    })
-  })
+    }),
+  }),
 }));
 
 vi.mock('@tauri-apps/api/event', () => ({
-  emit: mocks.emit
+  emit: mocks.emit,
 }));
 
 vi.mock('@tauri-apps/api/core', async () => {
-  const actual = await vi.importActual<typeof import('@tauri-apps/api/core')>('@tauri-apps/api/core');
+  const actual =
+    await vi.importActual<typeof import('@tauri-apps/api/core')>('@tauri-apps/api/core');
   return {
     ...actual,
-    convertFileSrc: (path: string) => `asset://localhost/${path}`
+    convertFileSrc: (path: string) => `asset://localhost/${path}`,
   };
 });
 
 vi.mock('@lottiefiles/dotlottie-react', () => ({
   DotLottieReact: ({ src }: { src: string }) => <div data-testid="dotlottie" data-src={src} />,
-  setWasmUrl: vi.fn()
+  setWasmUrl: vi.fn(),
 }));
 
 const payload: DesktopNoticeWindowPayload = {
@@ -52,11 +53,11 @@ const payload: DesktopNoticeWindowPayload = {
   idleBehavior: 'dim-placeholder',
   defaultStateConfig: {
     brightnessPercent: 80,
-    breathingPeriodMs: 1200
+    breathingPeriodMs: 1200,
   },
   appearance: {
     colorMode: 'solid',
-    colors: [{ color: '#22C55E', position: 0 }]
+    colors: [{ color: '#22C55E', position: 0 }],
   },
   customLightbar: {
     presetPosition: 'top-center',
@@ -64,9 +65,9 @@ const payload: DesktopNoticeWindowPayload = {
     size: { width: 640, height: 28 },
     opacityPercent: 70,
     cornerRadiusPercent: 30,
-    boundsOverride: null
+    boundsOverride: null,
   },
-  edgeLightbar: null
+  edgeLightbar: null,
 };
 
 describe('DesktopNoticeWindow', () => {
@@ -111,15 +112,15 @@ describe('DesktopNoticeWindow', () => {
             colorMode: 'gradient',
             colors: [
               { color: '#22C55E', position: 0 },
-              { color: '#0EA5E9', position: 100 }
-            ]
-          }
+              { color: '#0EA5E9', position: 100 },
+            ],
+          },
         }}
       />
     );
 
     expect(screen.getByRole('img', { name: '顶部提示' })).toHaveStyle({
-      background: 'linear-gradient(180deg, #22C55E 0%, #0EA5E9 100%)'
+      background: 'linear-gradient(180deg, #22C55E 0%, #0EA5E9 100%)',
     });
   });
 
@@ -128,7 +129,7 @@ describe('DesktopNoticeWindow', () => {
 
     const lightbar = screen.getByRole('img', { name: '顶部提示' });
     expect(lightbar).toHaveStyle({
-      animationDuration: '1200ms'
+      animationDuration: '1200ms',
     });
     expect(lightbar).toHaveStyle({ opacity: '0.56' });
     expect(lightbar).not.toHaveClass('animate-pulse');
@@ -137,13 +138,11 @@ describe('DesktopNoticeWindow', () => {
 
   test('uses rule breathing period for breathing effect', () => {
     render(
-      <DesktopNoticeWindow
-        payload={{ ...payload, effect: 'breathing', animationPeriodMs: 2400 }}
-      />
+      <DesktopNoticeWindow payload={{ ...payload, effect: 'breathing', animationPeriodMs: 2400 }} />
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      animationDuration: '2400ms'
+      animationDuration: '2400ms',
     });
   });
 
@@ -155,10 +154,10 @@ describe('DesktopNoticeWindow', () => {
     );
 
     expect(screen.getByTestId('desktop-notice-edge-breathing-halo')).toHaveStyle({
-      animationDuration: '2400ms'
+      animationDuration: '2400ms',
     });
     expect(screen.getByTestId('desktop-notice-edge-breathing-line')).toHaveStyle({
-      animationDuration: '2400ms'
+      animationDuration: '2400ms',
     });
   });
 
@@ -168,7 +167,7 @@ describe('DesktopNoticeWindow', () => {
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      animationDuration: '900ms'
+      animationDuration: '900ms',
     });
 
     rerender(
@@ -176,10 +175,10 @@ describe('DesktopNoticeWindow', () => {
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      animationDuration: '2400ms'
+      animationDuration: '2400ms',
     });
     expect(screen.getByTestId('desktop-notice-scan-overlay')).toHaveStyle({
-      animationDuration: '2400ms'
+      animationDuration: '2400ms',
     });
   });
 
@@ -191,7 +190,7 @@ describe('DesktopNoticeWindow', () => {
           defaultState: 'hidden',
           effect: 'edge-breathing',
           opacityOverridePercent: 80,
-          brightnessOverridePercent: 90
+          brightnessOverridePercent: 90,
         }}
       />
     );
@@ -207,8 +206,8 @@ describe('DesktopNoticeWindow', () => {
           effect: 'solid',
           appearance: {
             colorMode: 'solid',
-            colors: [{ color: '#EF4444', position: 0 }]
-          }
+            colors: [{ color: '#EF4444', position: 0 }],
+          },
         }}
       />
     );
@@ -226,7 +225,7 @@ describe('DesktopNoticeWindow', () => {
     );
 
     expect(screen.getByRole('img', { name: '顶部提示' })).toHaveStyle({
-      opacity: '0'
+      opacity: '0',
     });
   });
 
@@ -237,13 +236,13 @@ describe('DesktopNoticeWindow', () => {
           ...payload,
           defaultState: 'solid',
           idleBehavior: 'hidden',
-          previewMode: true
+          previewMode: true,
         }}
       />
     );
 
     expect(screen.getByRole('img', { name: '顶部提示' })).not.toHaveStyle({
-      opacity: '0'
+      opacity: '0',
     });
   });
 
@@ -255,14 +254,14 @@ describe('DesktopNoticeWindow', () => {
           defaultState: 'hidden',
           idleBehavior: 'hidden',
           previewMode: true,
-          cornerRadiusPercent: 45
+          cornerRadiusPercent: 45,
         }}
       />
     );
 
     expect(screen.getByRole('img', { name: '顶部提示' })).toHaveStyle({
       borderRadius: '45%',
-      opacity: '0.42'
+      opacity: '0.42',
     });
   });
 
@@ -272,14 +271,14 @@ describe('DesktopNoticeWindow', () => {
         payload={{
           ...payload,
           previewMode: true,
-          cornerRadiusPercent: 0
+          cornerRadiusPercent: 0,
         }}
       />
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
       borderRadius: '0%',
-      clipPath: 'inset(0 round 0%)'
+      clipPath: 'inset(0 round 0%)',
     });
 
     rerender(
@@ -287,23 +286,21 @@ describe('DesktopNoticeWindow', () => {
         payload={{
           ...payload,
           previewMode: true,
-          cornerRadiusPercent: 45
+          cornerRadiusPercent: 45,
         }}
       />
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
       borderRadius: '45%',
-      clipPath: 'inset(0 round 45%)'
+      clipPath: 'inset(0 round 45%)',
     });
   });
 
   test('renders scan effect with a dedicated overlay layer', () => {
     render(<DesktopNoticeWindow payload={{ ...payload, effect: 'scan' }} />);
 
-    expect(screen.getByTestId('desktop-notice-lightbar')).toHaveClass(
-      'desktop-notice-scan'
-    );
+    expect(screen.getByTestId('desktop-notice-lightbar')).toHaveClass('desktop-notice-scan');
     expect(screen.getByTestId('desktop-notice-scan-overlay')).toBeInTheDocument();
   });
 
@@ -311,9 +308,7 @@ describe('DesktopNoticeWindow', () => {
     render(<DesktopNoticeWindow payload={{ ...payload, effect: 'edge-breathing' }} />);
 
     const lightbar = screen.getByTestId('desktop-notice-lightbar');
-    expect(lightbar).toHaveClass(
-      'desktop-notice-edge-breathing'
-    );
+    expect(lightbar).toHaveClass('desktop-notice-edge-breathing');
     expect(lightbar).not.toHaveStyle({ clipPath: 'inset(0 round 30%)' });
     expect(screen.getByTestId('desktop-notice-edge-breathing-halo')).toBeInTheDocument();
     expect(screen.getByTestId('desktop-notice-edge-breathing-line')).toBeInTheDocument();
@@ -327,11 +322,12 @@ describe('DesktopNoticeWindow', () => {
           variant: 'edge-lightbar',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['top', 'right'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -360,11 +356,11 @@ describe('DesktopNoticeWindow', () => {
             bubbleEnabled: true,
             bubblePlacement: 'top-right',
             bubbleFontSizePx: 14,
-            bubbleFontId: 'soft-handwriting'
+            bubbleFontId: 'soft-handwriting',
           },
           mascotState: 'success',
           mascotActionId: 'success.jump',
-          mascotBubbleText: '任务完成'
+          mascotBubbleText: '任务完成',
         }}
       />
     );
@@ -384,11 +380,12 @@ describe('DesktopNoticeWindow', () => {
           animationPeriodMs: 2400,
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['top', 'right'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -418,11 +415,12 @@ describe('DesktopNoticeWindow', () => {
           effect: 'scan',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['top', 'bottom'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -444,11 +442,12 @@ describe('DesktopNoticeWindow', () => {
           effect: 'scan',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['right', 'bottom', 'left'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -460,7 +459,7 @@ describe('DesktopNoticeWindow', () => {
     expect(rightOverlay).toHaveStyle({
       animationName: 'desktop-notice-edge-lightbar-connected-scan-3',
       '--desktop-notice-connected-scan-from': 'translateY(-35%) skewY(-18deg)',
-      '--desktop-notice-connected-scan-to': 'translateY(350%) skewY(-18deg)'
+      '--desktop-notice-connected-scan-to': 'translateY(350%) skewY(-18deg)',
     });
     expect(screen.getByTestId('desktop-notice-edge-lightbar-bottom-scan-overlay')).toHaveClass(
       'desktop-notice-edge-lightbar-connected-scan-overlay-horizontal-reverse'
@@ -479,11 +478,12 @@ describe('DesktopNoticeWindow', () => {
           effect: 'scan',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['top', 'right', 'bottom'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -508,11 +508,12 @@ describe('DesktopNoticeWindow', () => {
           effect: 'scan',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['left', 'top', 'right'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -537,11 +538,12 @@ describe('DesktopNoticeWindow', () => {
           effect: 'scan',
           customLightbar: null,
           edgeLightbar: {
+            targetMonitorId: null,
             enabledEdges: ['bottom', 'left', 'top'],
             thicknessPx: 18,
             insetPx: 0,
-            opacityPercent: 100
-          }
+            opacityPercent: 100,
+          },
         }}
       />
     );
@@ -564,11 +566,12 @@ describe('DesktopNoticeWindow', () => {
       customLightbar: null,
       cornerRadiusPercent: 0,
       edgeLightbar: {
+        targetMonitorId: null,
         enabledEdges: ['top'],
         thicknessPx: 18,
         insetPx: 0,
-        opacityPercent: 100
-      }
+        opacityPercent: 100,
+      },
     };
     render(<DesktopNoticeWindow payload={edgePayload} />);
 
@@ -590,7 +593,7 @@ describe('DesktopNoticeWindow', () => {
       'desktop-notice-edge-breathing-horizontal'
     );
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      transformOrigin: '50% 100%'
+      transformOrigin: '50% 100%',
     });
     expect(halo).toHaveClass('bottom-0');
     expect(halo).toHaveClass('h-[30px]');
@@ -612,7 +615,7 @@ describe('DesktopNoticeWindow', () => {
       'desktop-notice-edge-breathing-vertical'
     );
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      transformOrigin: '100% 50%'
+      transformOrigin: '100% 50%',
     });
     expect(halo).toHaveClass('right-0');
     expect(halo).toHaveClass('w-[30px]');
@@ -628,7 +631,7 @@ describe('DesktopNoticeWindow', () => {
           ...payload,
           effect: 'edge-breathing',
           edge: 'top',
-          size: { width: 640, height: 28 }
+          size: { width: 640, height: 28 },
         }}
       />
     );
@@ -636,7 +639,7 @@ describe('DesktopNoticeWindow', () => {
     const halo = screen.getByTestId('desktop-notice-edge-breathing-halo');
     const line = screen.getByTestId('desktop-notice-edge-breathing-line');
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      transformOrigin: '50% 0%'
+      transformOrigin: '50% 0%',
     });
     expect(halo).toHaveClass('top-0');
     expect(halo).not.toHaveClass('bottom-0');
@@ -650,7 +653,7 @@ describe('DesktopNoticeWindow', () => {
           ...payload,
           effect: 'edge-breathing',
           edge: 'left',
-          size: { width: 28, height: 640 }
+          size: { width: 28, height: 640 },
         }}
       />
     );
@@ -658,7 +661,7 @@ describe('DesktopNoticeWindow', () => {
     const halo = screen.getByTestId('desktop-notice-edge-breathing-halo');
     const line = screen.getByTestId('desktop-notice-edge-breathing-line');
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      transformOrigin: '0% 50%'
+      transformOrigin: '0% 50%',
     });
     expect(halo).toHaveClass('left-0');
     expect(halo).not.toHaveClass('right-0');
@@ -673,21 +676,21 @@ describe('DesktopNoticeWindow', () => {
           effect: 'edge-breathing',
           appearance: {
             colorMode: 'solid',
-            colors: [{ color: '#EF4444', position: 0 }]
-          }
+            colors: [{ color: '#EF4444', position: 0 }],
+          },
         }}
       />
     );
 
     expect(screen.getByTestId('desktop-notice-lightbar')).toHaveStyle({
-      background: 'transparent'
+      background: 'transparent',
     });
-    expect(
-      screen.getByTestId('desktop-notice-edge-breathing-halo').getAttribute('style')
-    ).toMatch(/239,\s*68,\s*68/);
-    expect(
-      screen.getByTestId('desktop-notice-edge-breathing-line').getAttribute('style')
-    ).toMatch(/239,\s*68,\s*68/);
+    expect(screen.getByTestId('desktop-notice-edge-breathing-halo').getAttribute('style')).toMatch(
+      /239,\s*68,\s*68/
+    );
+    expect(screen.getByTestId('desktop-notice-edge-breathing-line').getAttribute('style')).toMatch(
+      /239,\s*68,\s*68/
+    );
   });
 
   test('renders edge breathing glow with the reference halo and line layers', () => {
@@ -695,10 +698,8 @@ describe('DesktopNoticeWindow', () => {
 
     const halo = screen.getByTestId('desktop-notice-edge-breathing-halo');
     const line = screen.getByTestId('desktop-notice-edge-breathing-line');
-    const haloStyle =
-      halo.getAttribute('style') ?? '';
-    const lineStyle =
-      line.getAttribute('style') ?? '';
+    const haloStyle = halo.getAttribute('style') ?? '';
+    const lineStyle = line.getAttribute('style') ?? '';
     expect(halo).toHaveClass('desktop-notice-edge-breathing');
     expect(line).toHaveClass('desktop-notice-edge-breathing');
     expect(haloStyle).toContain('radial-gradient(ellipse at 50% 100%');
@@ -719,9 +720,9 @@ describe('DesktopNoticeWindow', () => {
             colors: [
               { color: '#EF4444', position: 0 },
               { color: '#22C55E', position: 50 },
-              { color: '#38BDF8', position: 100 }
-            ]
-          }
+              { color: '#38BDF8', position: 100 },
+            ],
+          },
         }}
       />
     );
@@ -729,12 +730,12 @@ describe('DesktopNoticeWindow', () => {
     expect(
       screen.getByTestId('desktop-notice-edge-breathing-halo').getAttribute('style')
     ).toContain('linear-gradient(90deg');
-    expect(
-      screen.getByTestId('desktop-notice-edge-breathing-halo').getAttribute('style')
-    ).toMatch(/34,\s*197,\s*94/);
-    expect(
-      screen.getByTestId('desktop-notice-edge-breathing-line').getAttribute('style')
-    ).toMatch(/56,\s*189,\s*248/);
+    expect(screen.getByTestId('desktop-notice-edge-breathing-halo').getAttribute('style')).toMatch(
+      /34,\s*197,\s*94/
+    );
+    expect(screen.getByTestId('desktop-notice-edge-breathing-line').getAttribute('style')).toMatch(
+      /56,\s*189,\s*248/
+    );
   });
 
   test('uses vertical gradient direction for vertical edge breathing', () => {
@@ -748,9 +749,9 @@ describe('DesktopNoticeWindow', () => {
             colorMode: 'gradient',
             colors: [
               { color: '#EF4444', position: 0 },
-              { color: '#38BDF8', position: 100 }
-            ]
-          }
+              { color: '#38BDF8', position: 100 },
+            ],
+          },
         }}
       />
     );
@@ -772,7 +773,7 @@ describe('DesktopNoticeWindow', () => {
       instanceId: 'desk-1',
       width: 320,
       height: 24,
-      userInitiated: false
+      userInitiated: false,
     });
   });
 
@@ -788,7 +789,7 @@ describe('DesktopNoticeWindow', () => {
       instanceId: 'desk-1',
       x: 120,
       y: 80,
-      userInitiated: false
+      userInitiated: false,
     });
   });
 
@@ -805,7 +806,7 @@ describe('DesktopNoticeWindow', () => {
       instanceId: 'desk-1',
       x: 120,
       y: 80,
-      userInitiated: true
+      userInitiated: true,
     });
   });
 
@@ -823,7 +824,7 @@ describe('DesktopNoticeWindow', () => {
       instanceId: 'desk-1',
       x: 140,
       y: 96,
-      userInitiated: true
+      userInitiated: true,
     });
   });
 });

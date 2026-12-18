@@ -29,6 +29,7 @@ pub fn submit_relay_event(
         .inbound_event_service
         .lock()
         .map_err(|error| error.to_string())?;
+    let mascot_request = request.clone();
     let envelope = request.with_origin(InboundEventOrigin::DebugTest);
     let mut executor = state
         .output_executor
@@ -45,6 +46,12 @@ pub fn submit_relay_event(
         None,
         envelope,
     )?;
+    RelayEventPipelineService::publish_mascot_intent(
+        &state.mascot_event_service,
+        &mascot_request,
+        &result,
+        &crate::infrastructure::time_utils::current_local_rfc3339_timestamp(),
+    );
     if let Err(error) = DeviceRuntimeEventService::emit_hook_device_output_update(&app, &result) {
         tracing::warn!("failed to emit device runtime update after debug event: {error}");
     }

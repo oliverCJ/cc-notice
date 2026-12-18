@@ -1136,6 +1136,7 @@ mod tests {
         let sender = RecordingDesktopNoticeSender::default();
         let mut executor = DesktopNoticeOutputExecutor::new(sender);
         let result = SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: "debug-desktop-notice".to_string(),
             event: notice_event(),
             command: show_text_command("desktop notice output queued"),
@@ -1169,6 +1170,7 @@ mod tests {
         output.desktop_notice_targets[0].opacity_percent = Some(80);
         output.desktop_notice_targets[0].brightness_percent = Some(90);
         let result = SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: "debug-desktop-notice".to_string(),
             event: notice_event(),
             command: show_text_command("desktop notice output queued"),
@@ -1200,6 +1202,7 @@ mod tests {
         output.desktop_notice_targets[0].mascot_playback_window_ms = Some(2600);
         output.desktop_notice_targets[0].mascot_bubble_template = Some("收到任务".to_string());
         let result = SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: "debug-desktop-notice".to_string(),
             event: notice_event(),
             command: show_text_command("desktop notice output queued"),
@@ -1250,6 +1253,7 @@ mod tests {
         output.desktop_notice_targets[1].duration_ms = 5000;
         output.desktop_notice_targets[1].edge = Some(DesktopNoticeEdge::Right);
         let result = SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: "debug-desktop-notice".to_string(),
             event: notice_event(),
             command: show_text_command("desktop notice output queued"),
@@ -1275,6 +1279,7 @@ mod tests {
 
     fn notification_result(rule_id: &str, throttle_seconds: Option<u32>) -> SubmitRelayEventResult {
         SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: format!("debug-{rule_id}"),
             event: NoticeEvent {
                 source_tool: SourceTool::Codex,
@@ -1388,6 +1393,7 @@ mod tests {
 
     fn webhook_result() -> SubmitRelayEventResult {
         SubmitRelayEventResult {
+            pet_reaction: None,
             debug_entry_id: "debug-webhook".to_string(),
             event: NoticeEvent {
                 source_tool: SourceTool::Codex,

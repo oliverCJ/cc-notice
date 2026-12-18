@@ -314,3 +314,17 @@ describe('OutputTypeAddDialog', () => {
     );
   });
 });
+
+test('adds a pet notification with a chosen action and expression',()=>{
+ const onAdd=vi.fn();render(<OutputTypeAddDialog internalEvent="agent.completed" existingRules={existingRules} onAdd={onAdd} onCancel={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('combobox',{name:'输出类型'}));fireEvent.click(screen.getByRole('option',{name:/桌宠通知/}));
+ fireEvent.change(screen.getByLabelText('动作'),{target:{value:'auto'}});
+ expect(screen.getByLabelText('表情')).toBeDisabled();expect(screen.getByText(/已完成 → 开心庆祝 · 开心/,{selector:'summary'})).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('气泡内容'),{target:{value:'🐾'.repeat(35)}});expect(screen.getByLabelText('气泡内容')).toHaveValue('🐾'.repeat(32));
+ fireEvent.change(screen.getByLabelText('气泡内容'),{target:{value:'请确认'}});
+ expect(screen.getByText('请确认')).toBeInTheDocument();
+ fireEvent.change(screen.getByLabelText('动作'),{target:{value:'call'}});
+ fireEvent.change(screen.getByLabelText('表情'),{target:{value:'curious'}});
+ fireEvent.click(screen.getByRole('button',{name:'添加'}));
+ expect(onAdd).toHaveBeenCalledWith('agent.completed','desktop-pet',expect.objectContaining({petReaction:{action:'call',expression:'curious',bubbleText:'请确认'}}));
+});

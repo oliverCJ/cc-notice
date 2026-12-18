@@ -392,6 +392,7 @@ export type HardwareOutputType =
   | 'webhook'
   | 'sound'
   | 'desktop-notice'
+  | 'desktop-pet'
   | 'custom';
 export type DeviceTransportKind =
   'serial' | 'usb-hid' | 'usb-bulk' | 'tcp' | 'websocket' | 'mqtt' | 'ble-gatt';
@@ -925,6 +926,7 @@ export type DeviceChannelRuleAction = {
 };
 
 export type HardwareOutput = {
+  petReaction?: import('@/domain/petReaction').PetReaction;
   type: HardwareOutputType;
   durationMs?: number | null;
   // DeviceChannel 字段
@@ -1353,8 +1355,20 @@ export function saveAppConfig(config: AppConfig) {
   return invoke<AppConfigSaveResult>('save_app_config', { config });
 }
 
+export type DesktopNoticeMonitorView = {
+  id: string;
+  name: string;
+  primary: boolean;
+  workArea: { x: number; y: number; width: number; height: number };
+  scaleFactorMilli: number;
+};
+
 export function getDesktopNoticeInstances() {
   return invoke<DesktopNoticeInstance[]>('desktop_notice_instances');
+}
+
+export function getDesktopNoticeMonitors() {
+  return invoke<DesktopNoticeMonitorView[]>('desktop_notice_monitors');
 }
 
 export function getDesktopMascotAssetPacks() {
@@ -1402,6 +1416,12 @@ export function previewDesktopNoticeRuleEffect(request: DesktopNoticeRuleEffectP
 
 export function hideDesktopNoticeInstance(instanceId: string) {
   return invoke<void>('hide_desktop_notice_instance', {
+    request: { instanceId },
+  });
+}
+
+export function reportDesktopNoticeWindowReady(instanceId: string) {
+  return invoke<void>('desktop_notice_window_ready', {
     request: { instanceId },
   });
 }

@@ -5,7 +5,7 @@ use crate::app_services::custom_mascot_service::{
     scan_custom_mascot_packs, CustomMascotScanResult,
 };
 use crate::app_services::desktop_notice_service::{
-    DesktopNoticeService, DesktopNoticeWindowPayload,
+    desktop_notice_monitor_id, DesktopNoticeService, DesktopNoticeWindowPayload,
 };
 use crate::app_services::output_executor::DesktopNoticeOutputRequest;
 use crate::core::desktop_notice::{
@@ -27,6 +27,25 @@ use crate::AppState;
 #[serde(rename_all = "camelCase")]
 pub struct DeleteDesktopNoticeInstanceRequest {
     pub instance_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopNoticeMonitorView {
+    pub id: String,
+    pub name: String,
+    pub primary: bool,
+    pub work_area: DesktopNoticeMonitorWorkArea,
+    pub scale_factor_milli: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopNoticeMonitorWorkArea {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +94,62 @@ pub fn desktop_notice_instances(
         .lock()
         .map_err(|error| error.to_string())?;
     Ok(service.config().desktop_notice_instances)
+}
+
+#[tauri::command]
+pub fn desktop_notice_monitors(app: AppHandle) -> Result<Vec<DesktopNoticeMonitorView>, String> {
+    let primary_id = app
+        .primary_monitor()
+        .map_err(|error| error.to_string())?
+        .as_ref()
+        .map(desktop_notice_monitor_view)
+        .map(|view| view.id);
+    let mut monitors = app
+        .available_monitors()
+        .map_err(|error| error.to_string())?
+        .iter()
+        .map(desktop_notice_monitor_view)
+        .map(|mut view| {
+            view.primary = primary_id.as_deref() == Some(view.id.as_str());
+            view
+        })
+        .collect::<Vec<_>>();
+    monitors.sort_by(|left, right| {
+        right
+            .primary
+            .cmp(&left.primary)
+            .then(left.name.cmp(&right.name))
+    });
+    Ok(monitors)
+}
+
+fn desktop_notice_monitor_view(monitor: &tauri::Monitor) -> DesktopNoticeMonitorView {
+    let work_area = monitor.work_area();
+    let scale_factor_milli = (monitor.scale_factor() * 1000.0).round().max(1.0) as u32;
+    let name = monitor
+        .name()
+        .filter(|name| !name.trim().is_empty())
+        .cloned()
+        .unwrap_or_else(|| "未命名显示器".to_string());
+    DesktopNoticeMonitorView {
+        id: desktop_notice_monitor_id(
+            monitor.name().map(String::as_str),
+            work_area.position.x,
+            work_area.position.y,
+            work_area.size.width,
+            work_area.size.height,
+            scale_factor_milli,
+        ),
+        name,
+        primary: false,
+        work_area: DesktopNoticeMonitorWorkArea {
+            x: work_area.position.x,
+            y: work_area.position.y,
+            width: work_area.size.width,
+            height: work_area.size.height,
+        },
+        scale_factor_milli,
+    }
 }
 
 #[tauri::command]
@@ -215,6 +290,17 @@ pub fn hide_desktop_notice_instance(
 ) -> Result<(), String> {
     let desktop_notice_service = clone_desktop_notice_service(&state)?;
     desktop_notice_service.hide_preview(&app, &request.instance_id)
+}
+
+#[tauri::command]
+pub fn desktop_notice_window_ready(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    request: DesktopNoticeInstanceRequest,
+) -> Result<(), String> {
+    let service = clone_desktop_notice_service(&state)?;
+    service.mark_window_ready(&app, &request.instance_id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -612,6 +698,7 @@ mod tests {
             id: "rule-1".to_string(),
             internal_event: "agent.completed".to_string(),
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: HardwareOutputType::DesktopNotice,
                 channel_actions: Vec::new(),
                 duration_ms: None,

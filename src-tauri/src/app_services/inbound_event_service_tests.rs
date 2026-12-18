@@ -136,6 +136,7 @@ fn configured_user_prompt_submit_maps_to_agent_started_system_notification() {
         id: "agent-started-notification-test".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::SystemNotification,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -266,6 +267,7 @@ fn codex_stop_maps_to_agent_completed_outputs() {
 
 fn desktop_notice_output_for_test(target_id: &str) -> HardwareOutput {
     HardwareOutput {
+        pet_reaction: None,
         output_type: HardwareOutputType::DesktopNotice,
         channel_actions: Vec::new(),
         duration_ms: None,
@@ -328,6 +330,7 @@ fn mapped_internal_event_returns_webhook_and_system_notification_outputs() {
         id: "agent-started-webhook-template-sidecar-test".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -407,6 +410,7 @@ fn mapped_internal_event_renders_webhook_output_templates() {
         id: "agent-started-webhook-template-test".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
                 channel_actions: Vec::new(),
             duration_ms: None,
@@ -497,6 +501,7 @@ fn webhook_last_assistant_message_is_limited_to_10240_chars() {
         id: "agent-completed-webhook-large-summary-test".to_string(),
         internal_event: "agent.completed".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -567,6 +572,7 @@ fn webhook_empty_body_remains_optional_after_template_rendering() {
         id: "agent-started-webhook-empty-body-test".to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Webhook,
             channel_actions: Vec::new(),
             duration_ms: None,
@@ -642,6 +648,7 @@ fn unsupported_custom_rule_builds_summary_command_without_hardware_protocol() {
         id: "agent-completed-custom-test".to_string(),
         internal_event: "agent.completed".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type: HardwareOutputType::Custom,
             channel_actions: Vec::new(),
             duration_ms: None,

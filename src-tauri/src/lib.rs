@@ -17,11 +17,16 @@ use app_services::custom_face_pixelizer::CustomFacePixelizerSourceStore;
 use app_services::custom_face_vectorizer::CustomFaceVectorizerSourceStore;
 use app_services::custom_internal_event_service::CustomInternalEventService;
 use app_services::desktop_notice_service::DesktopNoticeService;
+use app_services::desktop_pet_input_service::BoxedDesktopPetInputService;
+use app_services::desktop_surface_service::DesktopSurfaceService;
 use app_services::device_input_service::DeviceInputService;
 use app_services::device_runtime_registry::DeviceRuntimeRegistry;
 use app_services::device_transport_monitor_service::DeviceTransportMonitorService;
 use app_services::inbound_event_service::InboundEventService;
 use app_services::local_hook_server_service::{LocalHookServerStatus, SharedHookAuthToken};
+use app_services::mascot_event_service::MascotEventService;
+use app_services::mascot_plugin_host::MascotPluginHostRegistry;
+use app_services::mascot_plugin_service::MascotPluginService;
 use app_services::output_executor::NativeOutputExecutor;
 use app_services::profile_service::ProfileService;
 use app_services::runtime_monitor::RuntimeMonitorService;
@@ -44,6 +49,11 @@ pub(crate) struct AppState {
     pub(crate) device_runtime_registry: Arc<Mutex<DeviceRuntimeRegistry>>,
     pub(crate) device_transport_monitor_service: Arc<Mutex<DeviceTransportMonitorService>>,
     pub(crate) desktop_notice_service: Mutex<DesktopNoticeService>,
+    pub(crate) desktop_pet_input_service: Arc<Mutex<BoxedDesktopPetInputService>>,
+    pub(crate) desktop_surface_service: Mutex<DesktopSurfaceService>,
+    pub(crate) mascot_plugin_hosts: Mutex<MascotPluginHostRegistry>,
+    pub(crate) mascot_plugin_service: Mutex<MascotPluginService>,
+    pub(crate) mascot_event_service: Arc<Mutex<MascotEventService>>,
     pub(crate) runtime_monitor_service: Arc<Mutex<RuntimeMonitorService>>,
     pub(crate) tool_bin_service: Mutex<ToolBinService>,
 }

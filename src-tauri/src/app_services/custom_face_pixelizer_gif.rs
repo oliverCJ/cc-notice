@@ -95,7 +95,8 @@ pub(crate) fn decode_gif(bytes: &[u8]) -> Result<DecodedGif, String> {
                 if frame.buffer[source + 3] == 0 {
                     continue;
                 }
-                let target = usize::try_from(((top + y) * width + left + x) * 4).unwrap_or(usize::MAX);
+                let target =
+                    usize::try_from(((top + y) * width + left + x) * 4).unwrap_or(usize::MAX);
                 content_mask[target + 3] = 255;
             }
         }

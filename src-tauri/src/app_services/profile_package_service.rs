@@ -1469,6 +1469,7 @@ mod tests {
             id: rule_id.to_string(),
             internal_event: "agent.failed".to_string(),
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: HardwareOutputType::DeviceChannel,
                 channel_actions: vec![DeviceChannelRuleAction {
                     id: format!("{rule_id}-action"),

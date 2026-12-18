@@ -51,6 +51,27 @@ pub(crate) fn setup_system_tray(app: &mut App) -> Result<(), String> {
         .menu(&native_menu.menu)
         .show_menu_on_left_click(true)
         .on_menu_event(move |app, event| {
+            let id: &str = event.id.as_ref();
+            if matches!(id, "pet-show" | "pet-hide" | "pet-reset") {
+                let handle = app.clone();
+                let command = id.to_owned();
+                tauri::async_runtime::spawn_blocking(move || {
+                    use crate::commands::desktop_pet;
+                    let state = handle.state::<AppState>();
+                    let result = match command.as_str() {
+                        "pet-show" => desktop_pet::show_desktop_pet_window(handle.clone(), state),
+                        "pet-hide" => desktop_pet::hide_desktop_pet(handle.clone(), state),
+                        "pet-reset" => {
+                            desktop_pet::reset_desktop_pet_position(handle.clone(), state)
+                        }
+                        _ => return,
+                    };
+                    if result.is_err() {
+                        tracing::warn!(command, "desktop pet tray action failed");
+                    }
+                });
+                return;
+            }
             let action = action_for_event(&actions, event.id.as_ref());
             if let Some(action) = action {
                 handle_tray_action(app, action);

@@ -1,3 +1,4 @@
+import { effectiveReaction, phaseForEvent } from '@/domain/petReaction';
 import { useState } from 'react';
 import { HardwareOutputType, HardwareRule } from '../../api/tauriApi';
 import type {
@@ -170,6 +171,10 @@ function ruleAccentClass(rule: HardwareRule) {
 
 function outputSummary(rule: HardwareRule, t: Translator) {
   const output = rule.output;
+  if (output.type === 'desktop-pet' && output.petReaction) {
+    const reaction = effectiveReaction(output.petReaction, phaseForEvent(rule.internalEvent));
+    return `${t('pet.action.' + reaction.action)} · ${t('pet.face.' + reaction.expression)}`;
+  }
   if (output.type === 'device-channel') {
     const actions = output.channelActions ?? [];
     const channels =

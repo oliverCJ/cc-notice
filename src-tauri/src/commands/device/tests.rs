@@ -639,6 +639,7 @@ fn add_profile_device_channel_rule(state: &AppState, rule_id: &str, channel_id: 
             id: rule_id.to_string(),
             internal_event: "agent.failed".to_string(),
             output: crate::core::profiles::HardwareOutput {
+                pet_reaction: None,
                 output_type: crate::core::profiles::HardwareOutputType::DeviceChannel,
                 channel_actions: vec![DeviceChannelRuleAction {
                     id: "a1".to_string(),

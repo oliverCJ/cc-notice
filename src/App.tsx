@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import {
   createCustomInternalEvent,
   CreateCustomInternalEventRequest,
@@ -12,6 +13,7 @@ import {
   openExternalUrl,
   hideDesktopNoticeInstance,
   previewDesktopNoticeInstance,
+  reportDesktopNoticeWindowReady,
   resetConfiguration,
   ResetConfigurationScope,
   rotateHookAuthToken,
@@ -22,16 +24,36 @@ import {
   UpdateCustomInternalEventRequest,
 } from './api/tauriApi';
 import type { DesktopNoticeInstance, DesktopNoticeWindowPayload } from '@/domain/desktopNotice';
+import {
+  createDesktopPetRuntime,
+  reduceDesktopPetRuntime,
+  type DesktopPetRuntimeState,
+} from '@/domain/desktopPet';
+import { subscribePetActions } from '@/pages/desktop-pet/subscribePetActions';
+import { getMascotPlugins, type InstalledMascotPackage } from '@/api/mascotPluginApi';
+import {
+  getMascotPluginHostStatus,
+  hideDesktopPet,
+  openDesktopPetSettings,
+  reportDesktopPetStatus,
+  resetDesktopPetPosition,
+  shutdownDesktopPet,
+  type MascotPluginHostStatus,
+} from '@/api/desktopPetApi';
 import { createTranslator, I18nProvider } from './i18n';
 import { DebugPage } from './pages/debug/DebugPage';
 import { DesktopNoticeWindow } from './pages/desktop-notice/DesktopNoticeWindow';
+import {
+  DesktopPetWindow,
+  type DesktopPetWindowCommand,
+} from './pages/desktop-pet/DesktopPetWindow';
 import { DeviceTransportMonitorWindow } from './pages/device-monitor/DeviceTransportMonitorWindow';
 import { DiagnosticsPage } from './pages/diagnostics/DiagnosticsPage';
 import { DevicesPage } from './pages/devices/DevicesPage';
 import { FirmwarePage } from './pages/firmware/FirmwarePage';
 import { HookSettingsPage } from './pages/hook-settings/HookSettingsPage';
 import { RulesPage } from './pages/rules/RulesPage';
-import { SettingsPage } from './pages/settings/SettingsPage';
+import { SettingsHubPage, type SettingsPrimaryTab } from './pages/settings/SettingsHubPage';
 import { SetupWizardPage } from './pages/setup-wizard/SetupWizardPage';
 import { SetupStepId } from './pages/setup-wizard/setupFlow';
 import {
@@ -84,6 +106,16 @@ declare global {
 }
 
 export default function App() {
+  if (window.location.pathname === '/desktop-pet') {
+    const renderer = new URLSearchParams(window.location.search).get('renderer');
+    const rendererMode =
+      renderer === 'protocol-test'
+        ? 'protocol-test'
+        : renderer === 'canvas-procedural'
+          ? 'canvas-procedural'
+          : 'plugin-host';
+    return <DesktopPetWindowApp rendererMode={rendererMode} />;
+  }
   if (window.location.pathname === '/custom-face-editor') {
     return <CustomFaceEditorWindowApp />;
   }
@@ -104,6 +136,7 @@ export default function App() {
   }
 
   const [activePage, setActivePage] = useState<PageId>('setup');
+  const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsPrimaryTab>('general');
   const [selectedToolId, setSelectedToolId] = useState<AiToolId>('codex');
   const [setupActiveStepId, setSetupActiveStepId] = useState<SetupStepId>('hook-service');
   const [devicesPageVisited, setDevicesPageVisited] = useState(false);
@@ -185,7 +218,8 @@ export default function App() {
   const appUpdate = useAppUpdate();
   const availableAiTools = useMemo(
     () =>
-      hookEventState?.tools?.map((tool) => ({ id: tool.source, name: tool.displayName })) ?? aiTools,
+      hookEventState?.tools?.map((tool) => ({ id: tool.source, name: tool.displayName })) ??
+      aiTools,
     [hookEventState?.tools]
   );
   const selectedTool = useMemo(
@@ -201,7 +235,8 @@ export default function App() {
     let unlisten: (() => void) | null = null;
 
     void listen<string>('cc-notice://navigate', (event) => {
-      if (event.payload === 'settings') {
+      if (event.payload === 'settings' || event.payload === 'settings:desktop-pet') {
+        setSettingsInitialTab(event.payload === 'settings:desktop-pet' ? 'desktop-pet' : 'general');
         setActivePage('settings');
       }
     })
@@ -653,8 +688,9 @@ export default function App() {
       />
     ),
     settings: (
-      <SettingsPage
+      <SettingsHubPage
         config={appConfig}
+        initialTab={settingsInitialTab}
         onSaveLanguage={handleSaveLanguage}
         onSaveThemeMode={handleSaveThemeMode}
         onSaveArduinoCliPath={handleSaveArduinoCliPath}
@@ -699,7 +735,10 @@ export default function App() {
             handleOpenUpdateDownload(appUpdate.result.releaseUrl);
           }
         }}
-        onPageChange={setActivePage}
+        onPageChange={(pageId) => {
+          if (pageId === 'settings') setSettingsInitialTab('general');
+          setActivePage(pageId);
+        }}
         updateAvailable={appUpdate.status === 'update-available'}
       >
         <ProfileRepairAlert
@@ -860,6 +899,176 @@ function CustomFaceImageVectorizerWindowApp() {
   );
 }
 
+function DesktopPetWindowApp({
+  rendererMode,
+}: {
+  rendererMode: 'protocol-test' | 'canvas-procedural' | 'plugin-host';
+}) {
+  const [language, setLanguage] = useState<Language>('zh-CN');
+  useEffect(() => {
+    let disposed = false;
+    let updated = false;
+    // 独立窗口跟随主窗口语言，避免初始查询覆盖稍后收到的配置更新。
+    const subscription = listen<AppConfigView>(APP_CONFIG_UPDATED_EVENT, ({ payload }) => {
+      if (disposed) return;
+      updated = true;
+      setLanguage(payload.ui.language as Language);
+    }).catch((error) => console.warn('desktop pet language listener unavailable', error));
+    void subscription.then(async () => {
+      if (disposed || updated) return;
+      const config = await getAppConfig();
+      if (!disposed && !updated) setLanguage(config.ui.language as Language);
+    }).catch((error) => console.warn('desktop pet language unavailable', error));
+    return () => {
+      disposed = true;
+      void subscription.then((stop) => stop?.());
+    };
+  }, []);
+  const [runtime, setRuntime] = useState<DesktopPetRuntimeState>(() =>
+    reduceDesktopPetRuntime(createDesktopPetRuntime(), { type: 'start' }, new Date().toISOString())
+  );
+  const [plugins, setPlugins] = useState<InstalledMascotPackage[]>([]);
+  const [hostStatus, setHostStatus] = useState<MascotPluginHostStatus | null>(null);
+  const boundsRef = useRef({ x: 0, y: 0, width: 320, height: 320 });
+
+  useEffect(() => {
+    const root = document.getElementById('root');
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+    if (root) root.style.background = 'transparent';
+
+    let disposed = false;
+    const unsubscribeActions = subscribePetActions(setRuntime);
+    void reportDesktopPetStatus('ready', { renderer: rendererMode }).catch((error) =>
+      console.warn('failed to report desktop pet ready state', error)
+    );
+    void getMascotPlugins()
+      .then((installed) => {
+        if (disposed) return;
+        setPlugins(installed);
+        const plugin = installed.find((item) => item.kind === 'plugin');
+        if (plugin) {
+          void getMascotPluginHostStatus(plugin.id)
+            .then((status) => {
+              if (!disposed) setHostStatus(status);
+            })
+            .catch(() => undefined);
+        }
+      })
+      .catch((error) => console.warn('failed to load desktop pet plugins', error));
+
+    const currentWindow = getCurrentWindow();
+    void Promise.all([currentWindow.outerPosition(), currentWindow.innerSize()])
+      .then(([position, size]) => {
+        boundsRef.current = {
+          x: position.x,
+          y: position.y,
+          width: size.width,
+          height: size.height,
+        };
+      })
+      .catch((error) => console.warn('failed to read desktop pet bounds', error));
+    let settleTimer: number | undefined;
+    const reportBounds = () => {
+      if (disposed) return;
+      window.clearTimeout(settleTimer);
+      settleTimer = window.setTimeout(() => {
+        if (!disposed && rendererMode === 'canvas-procedural') {
+          void reportDesktopPetStatus('bounds-settled', boundsRef.current).catch((error) =>
+            console.warn('failed to fit desktop pet to display', error)
+          );
+        }
+      }, 350);
+      return reportDesktopPetStatus('bounds-changed', boundsRef.current).catch((error) =>
+        console.warn('failed to report desktop pet bounds', error)
+      );
+    };
+    const disposers: Array<() => void> = [];
+    void currentWindow
+      .onMoved((event) => {
+        boundsRef.current = { ...boundsRef.current, x: event.payload.x, y: event.payload.y };
+        void reportBounds();
+      })
+      .then((dispose) => disposers.push(dispose));
+    void currentWindow
+      .onResized((event) => {
+        boundsRef.current = {
+          ...boundsRef.current,
+          width: event.payload.width,
+          height: event.payload.height,
+        };
+        void reportBounds();
+      })
+      .then((dispose) => disposers.push(dispose));
+
+    return () => {
+      disposed = true;
+      unsubscribeActions();
+      window.clearTimeout(settleTimer);
+      disposers.forEach((dispose) => dispose());
+    };
+  }, [rendererMode]);
+
+  useEffect(() => {
+    if (!hostStatus?.errorCode) return;
+    void reportDesktopPetStatus('runtime-diagnostic', hostStatus).catch((error) =>
+      console.warn('failed to report desktop pet runtime diagnostic', error)
+    );
+  }, [hostStatus]);
+
+  async function handleCommand(command: DesktopPetWindowCommand) {
+    if (command === 'hide') {
+      await hideDesktopPet();
+      return;
+    }
+    if (command === 'reset-position') {
+      await resetDesktopPetPosition();
+      return;
+    }
+    if (command === 'open-settings') {
+      await openDesktopPetSettings();
+      return;
+    }
+    if (command === 'shutdown') {
+      setRuntime((current) =>
+        reduceDesktopPetRuntime(current, { type: 'stop' }, new Date().toISOString())
+      );
+      await shutdownDesktopPet();
+    }
+  }
+
+  return (
+    <I18nProvider language={language}>
+      <DesktopPetWindow
+        runtime={runtime}
+        plugins={plugins}
+        hostStatus={hostStatus}
+        rendererMode={rendererMode}
+        onCommand={(command) => {
+          void handleCommand(command).catch((error) =>
+            console.warn(`desktop pet command failed: ${command}`, error)
+          );
+        }}
+        onHitRegion={(region) => {
+          void reportDesktopPetStatus('hit-test', region).catch((error) =>
+            console.warn('failed to report desktop pet hit test', error)
+          );
+        }}
+        onDragStart={() => {
+          void getCurrentWindow()
+            .startDragging()
+            .catch((error) => console.warn('failed to start desktop pet window dragging', error));
+        }}
+        onInteractionState={(interactionState) => {
+          void reportDesktopPetStatus('interaction-state', { interactionState }).catch((error) =>
+            console.warn('failed to report desktop pet interaction state', error)
+          );
+        }}
+      />
+    </I18nProvider>
+  );
+}
+
 function DesktopNoticeWindowApp({ instanceId }: { instanceId: string }) {
   const [language, setLanguage] = useState<Language>('zh-CN');
   const [themeMode, setThemeMode] = useState<AppConfigView['ui']['themeMode']>('system');
@@ -886,6 +1095,12 @@ function DesktopNoticeWindowApp({ instanceId }: { instanceId: string }) {
       }
     };
   }, []);
+
+  useEffect(() => {
+    void reportDesktopNoticeWindowReady(instanceId).catch((error) =>
+      console.warn('failed to report desktop notice renderer ready', error)
+    );
+  }, [instanceId]);
 
   useEffect(() => {
     let disposed = false;

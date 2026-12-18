@@ -22,14 +22,12 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { useI18n } from '@/i18n';
 import { ArduinoCliStatus, getArduinoCliStatus, ResetConfigurationScope } from '@/api/tauriApi';
-import type { DesktopNoticeInstance } from '@/domain/desktopNotice';
-import { DesktopNoticeInstanceLibrary } from '@/pages/desktop-notice/DesktopNoticeInstanceLibrary';
 import { SettingsResetSection } from './SettingsResetSection';
 import { StorageCleanupCard } from './StorageCleanupCard';
 import { AppUpdateCard } from './AppUpdateCard';
 import type { AppUpdateState } from '@/domain/appUpdate';
 
-type SettingsPageProps = {
+export type SettingsPageProps = {
   config: AppConfigView;
   onSavePort: (port: number) => void;
   onSaveArduinoCliPath: (path: string | null) => Promise<void>;
@@ -41,14 +39,10 @@ type SettingsPageProps = {
   onSaveWindowHideOnLoginLaunch: (hideWindowOnLoginLaunch: boolean) => Promise<void>;
   onRotateHookToken: () => Promise<void>;
   onResetConfiguration: (scope: ResetConfigurationScope) => Promise<void>;
-  onSaveDesktopNoticeInstance?: (instance: DesktopNoticeInstance) => Promise<void>;
-  onDeleteDesktopNoticeInstance?: (instanceId: string) => Promise<void>;
-  onPreviewDesktopNoticeInstance?: (instanceId: string) => Promise<void>;
-  onHideDesktopNoticeInstance?: (instanceId: string) => Promise<void>;
-  onSaveDesktopNoticeWindowBounds?: (instanceId: string) => Promise<void>;
   appUpdateState?: AppUpdateState;
   onCheckForAppUpdate?: () => void;
   onOpenUpdateDownload?: (url: string) => void;
+  embedded?: boolean;
 };
 
 export function SettingsPage({
@@ -63,11 +57,6 @@ export function SettingsPage({
   onSaveWindowHideOnLoginLaunch,
   onRotateHookToken,
   onResetConfiguration,
-  onSaveDesktopNoticeInstance = async () => undefined,
-  onDeleteDesktopNoticeInstance = async () => undefined,
-  onPreviewDesktopNoticeInstance = async () => undefined,
-  onHideDesktopNoticeInstance = async () => undefined,
-  onSaveDesktopNoticeWindowBounds = async () => undefined,
   appUpdateState = {
     status: 'idle',
     result: null,
@@ -76,7 +65,8 @@ export function SettingsPage({
     checking: false
   },
   onCheckForAppUpdate = () => undefined,
-  onOpenUpdateDownload = () => undefined
+  onOpenUpdateDownload = () => undefined,
+  embedded = false
 }: SettingsPageProps) {
   const t = useI18n();
   const [port, setPort] = useState(config.localHookServer.port);
@@ -337,10 +327,12 @@ export function SettingsPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">{t('settings.title')}</h1>
-        <p className="mt-2 text-muted-foreground">{t('settings.description')}</p>
-      </div>
+      {!embedded ? (
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">{t('settings.title')}</h1>
+          <p className="mt-2 text-muted-foreground">{t('settings.description')}</p>
+        </div>
+      ) : null}
 
       {/* Hook 服务配置 */}
       <Card>
@@ -436,15 +428,6 @@ export function SettingsPage({
           )}
         </CardContent>
       </Card>
-
-      <DesktopNoticeInstanceLibrary
-        instances={config.desktopNoticeInstances ?? []}
-        onSaveInstance={onSaveDesktopNoticeInstance}
-        onDeleteInstance={onDeleteDesktopNoticeInstance}
-        onPreviewInstance={onPreviewDesktopNoticeInstance}
-        onHidePreview={onHideDesktopNoticeInstance}
-        onSaveWindowBounds={onSaveDesktopNoticeWindowBounds}
-      />
 
       {/* 外观设置 */}
       <Card>

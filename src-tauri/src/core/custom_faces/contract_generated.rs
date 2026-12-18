@@ -74,10 +74,9 @@ pub fn custom_face_profile_by_id(id: &str) -> Option<CustomFaceProfileSpec> {
     if !(10..=1024).contains(&width) || !(10..=1024).contains(&height) || area > 1_048_576 {
         return None;
     }
-    if let Some(profile) = CUSTOM_FACE_PROFILES
-        .iter()
-        .find(|profile| profile.deployment_enabled && profile.width == width && profile.height == height)
-    {
+    if let Some(profile) = CUSTOM_FACE_PROFILES.iter().find(|profile| {
+        profile.deployment_enabled && profile.width == width && profile.height == height
+    }) {
         return Some(*profile);
     }
     let max_frames = if area <= 8192 {

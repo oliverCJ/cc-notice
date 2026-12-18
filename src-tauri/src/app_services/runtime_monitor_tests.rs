@@ -358,6 +358,7 @@ fn output_rule_for_test(id: &str, output_type: HardwareOutputType) -> HardwareRu
         id: id.to_string(),
         internal_event: "agent.started".to_string(),
         output: HardwareOutput {
+            pet_reaction: None,
             output_type,
             channel_actions: Vec::new(),
             duration_ms: None,

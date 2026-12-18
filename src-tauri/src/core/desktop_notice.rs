@@ -79,6 +79,8 @@ pub struct CustomLightbarSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EdgeLightbarSettings {
+    #[serde(default)]
+    pub target_monitor_id: Option<String>,
     pub enabled_edges: Vec<DesktopNoticeScreenEdge>,
     pub thickness_px: u32,
     pub inset_px: u32,
@@ -494,6 +496,7 @@ impl Default for CustomLightbarSettings {
 impl Default for EdgeLightbarSettings {
     fn default() -> Self {
         Self {
+            target_monitor_id: None,
             enabled_edges: vec![
                 DesktopNoticeScreenEdge::Top,
                 DesktopNoticeScreenEdge::Bottom,

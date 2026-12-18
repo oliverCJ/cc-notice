@@ -522,7 +522,10 @@ fn pixelize_decoded_image(
         height: target_height,
         packed_pixels,
         preview_pixels,
-        content_mask: content_mask.iter().map(|active| u8::from(*active)).collect(),
+        content_mask: content_mask
+            .iter()
+            .map(|active| u8::from(*active))
+            .collect(),
         source_width,
         source_height,
     })
@@ -754,7 +757,11 @@ fn build_mono_preview_pixels(
                 pixels[offset + 1] = 255;
                 pixels[offset + 2] = 255;
             }
-            pixels[offset + 3] = if in_content || background_invert { 255 } else { 0 };
+            pixels[offset + 3] = if in_content || background_invert {
+                255
+            } else {
+                0
+            };
         }
     }
     pixels

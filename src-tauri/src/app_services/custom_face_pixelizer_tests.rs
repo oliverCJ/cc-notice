@@ -249,8 +249,18 @@ fn mono_background_invert_lights_only_transparent_pixels() {
     assert!(!packed_pixel_active(&normal.packed_pixels, 2, 1, 0));
     assert!(packed_pixel_active(&background_lit.packed_pixels, 2, 0, 0));
     assert!(packed_pixel_active(&background_lit.packed_pixels, 2, 1, 0));
-    assert!(!packed_pixel_active(&inverted_content.packed_pixels, 2, 0, 0));
-    assert!(packed_pixel_active(&inverted_content.packed_pixels, 2, 1, 0));
+    assert!(!packed_pixel_active(
+        &inverted_content.packed_pixels,
+        2,
+        0,
+        0
+    ));
+    assert!(packed_pixel_active(
+        &inverted_content.packed_pixels,
+        2,
+        1,
+        0
+    ));
     assert_eq!(normal.preview_pixels[7], 0);
     assert_eq!(background_lit.preview_pixels[7], 255);
 }

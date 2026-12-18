@@ -50,6 +50,9 @@ export const supportedOutputTypes: Array<{
     implemented: true
   },
   {
+    value:'desktop-pet',labelKey:'rules.outputTypes.desktopPet',descriptionKey:'rules.outputTypes.desktopPetDescription',category:'notification',implemented:true
+  },
+  {
     value: 'desktop-notice',
     labelKey: 'rules.outputTypes.desktopNotice',
     descriptionKey: 'rules.outputTypes.desktopNoticeDescription',
@@ -299,6 +302,10 @@ export function createDefaultOutputForType(
     };
   }
 
+  if(type==='desktop-pet') {
+    const petReaction = internalEvent==='agent.completed'?{action:'cheer',expression:'smile'} as const:internalEvent==='agent.waiting_input'?{action:'call',expression:'curious'} as const:internalEvent==='agent.failed'?{action:'sulk',expression:'worried'} as const:{action:'auto',expression:'auto'} as const;
+    return {...createDefaultOutputForType('desktop-notice',internalEvent),type,petReaction,durationMs:3000};
+  }
   if (type === 'desktop-notice') {
     return {
       type: 'desktop-notice',

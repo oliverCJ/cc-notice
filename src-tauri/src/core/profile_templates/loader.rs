@@ -54,6 +54,7 @@ pub fn apply_template_to_profile(
             id: rule.id,
             internal_event: rule.internal_event,
             output: HardwareOutput {
+                pet_reaction: None,
                 output_type: rule.output.output_type,
                 channel_actions: rule.output.channel_actions,
                 duration_ms: rule.output.duration_ms,

@@ -2,12 +2,12 @@ import type {
   DesktopMascotPlayMode,
   DesktopMascotRuntimePack,
   DesktopMascotSettings,
-  DesktopMascotState
+  DesktopMascotState,
 } from './desktopMascot';
 import {
   createDefaultMascotSettings,
   DESKTOP_MASCOT_STAGE_SIZE_LIMITS,
-  desktopMascotPackById
+  desktopMascotPackById,
 } from './desktopMascot';
 
 export type DesktopNoticeVariant = 'custom-lightbar' | 'edge-lightbar' | 'mascot';
@@ -27,20 +27,11 @@ export type DesktopNoticePresetPosition =
   | 'custom';
 export type DesktopNoticeColorMode = 'solid' | 'gradient';
 export type DesktopNoticeRuleEffect =
-  | 'solid'
-  | 'breathing'
-  | 'blink'
-  | 'scan'
-  | 'fade'
-  | 'edge-breathing';
+  'solid' | 'breathing' | 'blink' | 'scan' | 'fade' | 'edge-breathing';
 export type DesktopNoticeEdge = 'auto' | 'top' | 'bottom' | 'left' | 'right';
 export type DesktopNoticeIdleBehavior = 'hidden' | 'dim-placeholder' | 'keep-last';
 export type DesktopNoticeRestoreBehavior =
-  | 'use-instance-idle'
-  | 'hide'
-  | 'keep-last'
-  | 'dim-placeholder'
-  | 'restore-default';
+  'use-instance-idle' | 'hide' | 'keep-last' | 'dim-placeholder' | 'restore-default';
 export type DesktopNoticeRuleTarget = {
   targetId: string;
   effect: DesktopNoticeRuleEffect;
@@ -118,6 +109,7 @@ export type CustomLightbarSettings = {
 };
 
 export type EdgeLightbarSettings = {
+  targetMonitorId: string | null;
   enabledEdges: DesktopNoticeScreenEdge[];
   thicknessPx: number;
   insetPx: number;
@@ -169,8 +161,7 @@ export type DesktopNoticeWindowPayload = {
 };
 
 export type DesktopNoticeValidationResult =
-  | { valid: true }
-  | { valid: false; code: DesktopNoticeValidationCode };
+  { valid: true } | { valid: false; code: DesktopNoticeValidationCode };
 
 export type DesktopNoticeValidationOptions = {
   mascotAssetPackIds?: string[];
@@ -180,27 +171,27 @@ export const DESKTOP_NOTICE_SIZE_LIMITS = {
   minWidth: 10,
   maxWidth: 2000,
   minHeight: 10,
-  maxHeight: 2000
+  maxHeight: 2000,
 };
 
 export const DESKTOP_NOTICE_OPACITY_LIMITS = {
   min: 10,
-  max: 100
+  max: 100,
 };
 
 export const DESKTOP_NOTICE_CORNER_RADIUS_LIMITS = {
   min: 0,
-  max: 50
+  max: 50,
 };
 
 export const DESKTOP_NOTICE_BRIGHTNESS_LIMITS = {
   min: 10,
-  max: 100
+  max: 100,
 };
 
 export const DESKTOP_NOTICE_BREATHING_PERIOD_LIMITS = {
   min: 500,
-  max: 5000
+  max: 5000,
 };
 
 export const DESKTOP_NOTICE_ANIMATION_PERIOD_LIMITS: Record<
@@ -210,18 +201,18 @@ export const DESKTOP_NOTICE_ANIMATION_PERIOD_LIMITS: Record<
   breathing: { min: 500, max: 5000, defaultValue: 1600 },
   'edge-breathing': { min: 500, max: 5000, defaultValue: 1600 },
   blink: { min: 200, max: 3000, defaultValue: 800 },
-  scan: { min: 500, max: 8000, defaultValue: 2200 }
+  scan: { min: 500, max: 8000, defaultValue: 2200 },
 };
 
 export const DESKTOP_NOTICE_RULE_DURATION_LIMITS = {
   min: 100,
-  max: 60000
+  max: 60000,
 };
 
 export const DESKTOP_MASCOT_PLAYBACK_WINDOW_LIMITS = {
   min: 500,
   max: 8000,
-  defaultValue: 1800
+  defaultValue: 1800,
 };
 
 export function createDefaultDesktopNoticeInstance(): DesktopNoticeInstance {
@@ -235,16 +226,17 @@ export function createDefaultCustomLightbarSettings(): CustomLightbarSettings {
     size: { width: 720, height: 32 },
     opacityPercent: 100,
     cornerRadiusPercent: 0,
-    boundsOverride: null
+    boundsOverride: null,
   };
 }
 
 export function createDefaultEdgeLightbarSettings(): EdgeLightbarSettings {
   return {
+    targetMonitorId: null,
     enabledEdges: ['top', 'bottom'],
     thicknessPx: 18,
     insetPx: 0,
-    opacityPercent: 100
+    opacityPercent: 100,
   };
 }
 
@@ -259,7 +251,7 @@ export function createDefaultCustomLightbarInstance(): DesktopNoticeInstance {
     idleBehavior: 'hidden',
     customLightbar: createDefaultCustomLightbarSettings(),
     edgeLightbar: null,
-    mascot: null
+    mascot: null,
   };
 }
 
@@ -274,7 +266,7 @@ export function createDefaultEdgeLightbarInstance(): DesktopNoticeInstance {
     idleBehavior: 'hidden',
     customLightbar: null,
     edgeLightbar: createDefaultEdgeLightbarSettings(),
-    mascot: null
+    mascot: null,
   };
 }
 
@@ -289,7 +281,7 @@ export function createDefaultMascotInstance(): DesktopNoticeInstance {
     idleBehavior: 'hidden',
     customLightbar: null,
     edgeLightbar: null,
-    mascot: createDefaultMascotSettings()
+    mascot: createDefaultMascotSettings(),
   };
 }
 
@@ -449,8 +441,7 @@ export function validateDesktopNoticeRuleConfig(params: {
     return { valid: false, code: 'DESKTOP_NOTICE_RULE_DURATION_INVALID' };
   }
   const animationEffect =
-    params.effect ??
-    (params.breathingPeriodMs != null ? ('breathing' as const) : null);
+    params.effect ?? (params.breathingPeriodMs != null ? ('breathing' as const) : null);
   const animationPeriodMs = params.animationPeriodMs ?? params.breathingPeriodMs;
   if (
     animationEffect &&
@@ -491,7 +482,11 @@ export function isValidDesktopNoticeAnimationPeriod(
   effect: DesktopNoticeRuleEffect,
   value: number | null | undefined
 ): boolean {
-  if (!isDesktopNoticeAnimatedEffect(effect) || typeof value !== 'number' || !Number.isInteger(value)) {
+  if (
+    !isDesktopNoticeAnimatedEffect(effect) ||
+    typeof value !== 'number' ||
+    !Number.isInteger(value)
+  ) {
     return false;
   }
   const limits = DESKTOP_NOTICE_ANIMATION_PERIOD_LIMITS[effect];
@@ -504,9 +499,7 @@ export function isOnceMascotPlayMode(
   return playMode === 'once-then-hold' || playMode === 'once-then-idle';
 }
 
-export function normalizeDesktopMascotPlaybackWindowMs(
-  value: number | null | undefined
-): number {
+export function normalizeDesktopMascotPlaybackWindowMs(value: number | null | undefined): number {
   if (typeof value !== 'number' || !Number.isInteger(value)) {
     return DESKTOP_MASCOT_PLAYBACK_WINDOW_LIMITS.defaultValue;
   }
@@ -561,7 +554,7 @@ export function desktopNoticeValidationMessage(code: DesktopNoticeValidationCode
     DESKTOP_NOTICE_RULE_DURATION_INVALID: '桌面提示显示时长必须在 100 到 60000 毫秒之间。',
     DESKTOP_MASCOT_ASSET_PACK_NOT_FOUND: '桌面精灵资源包不存在。',
     DESKTOP_MASCOT_INVALID_STAGE_SIZE: '桌面精灵舞台尺寸超出允许范围。',
-    DESKTOP_MASCOT_INVALID_BUBBLE_TEXT: '桌面精灵气泡文本超出允许范围。'
+    DESKTOP_MASCOT_INVALID_BUBBLE_TEXT: '桌面精灵气泡文本超出允许范围。',
   };
   return messages[code];
 }

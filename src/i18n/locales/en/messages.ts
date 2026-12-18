@@ -1,4 +1,7 @@
+import { pet } from './pet';
+
 export const enMessages = {
+  pet,
   nav: {
     ariaLabel: 'Primary navigation',
     setup: 'Setup',
@@ -88,6 +91,10 @@ export const enMessages = {
       delete: 'Delete Instance',
       deleteSuccessTitle: 'Deleted',
       deleteSuccessDescription: 'Desktop notice instance "{{name}}" was deleted.',
+      targetMonitor: 'Target Display',
+      primaryMonitorDefault: 'Primary Display (Default)',
+      primaryMonitorName: '{{name}} (Primary)',
+      unavailableMonitorFallback: '{{name}} (Unavailable, using primary temporarily)',
       edgeSelection: 'Visible Edges',
       edgeThickness: 'Lightbar Thickness',
       edgeInset: 'Edge Inset',
@@ -670,6 +677,7 @@ export const enMessages = {
       outputGroups: {
         local: 'Local Outputs',
         webhook: 'Webhook Outputs',
+        'desktop-pet': 'Desktop pet',
         'desktop-notice': 'Desktop Notice Outputs',
         device: 'Device Outputs',
         plan: 'Output Plan',
@@ -1089,6 +1097,7 @@ export const enMessages = {
       deviceChannel: 'Device Channel',
       display: 'Device Display',
       buzzer: 'Buzzer',
+      desktopPet: 'Desktop pet',
       desktopNotice: 'Desktop Notice',
     },
     outputs: {
@@ -3147,7 +3156,9 @@ export const enMessages = {
       webhookDescription: 'HTTP callback to the specified URL',
       sound: 'Sound',
       soundDescription: 'Play a system alert sound or custom audio',
+      desktopPet: 'Desktop pet',
       desktopNotice: 'Desktop Notice',
+      desktopPetDescription: 'Play a motion and expression on your pet',
       desktopNoticeDescription: 'Show a local always-on-top visual notice on the desktop',
       custom: 'Custom',
       customDescription: 'Custom output configuration',

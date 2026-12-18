@@ -5,8 +5,8 @@ use crate::core::custom_faces::device_protocol_generated::{
     CUSTOM_FACE_DEVICE_COMMAND_INSTALL_CHUNK, CUSTOM_FACE_DEVICE_COMMAND_INSTALL_COMMIT,
 };
 use crate::core::device::{
-    DeviceCustomFaceActiveSource, DeviceCustomFaceActiveState,
-    DeviceChannelAction, DeviceChannelActionType, DeviceExtensionAction, DeviceExtensionActionType,
+    DeviceChannelAction, DeviceChannelActionType, DeviceCustomFaceActiveSource,
+    DeviceCustomFaceActiveState, DeviceExtensionAction, DeviceExtensionActionType,
     DeviceFirmwareInfo,
 };
 
@@ -565,9 +565,8 @@ fn parse_device_custom_face_active_state(
             group_id: None,
         }),
         DeviceCustomFaceActiveSource::Custom => {
-            let group_id = group_id.ok_or_else(|| {
-                "device_info custom_face_active missing group_id".to_string()
-            })?;
+            let group_id = group_id
+                .ok_or_else(|| "device_info custom_face_active missing group_id".to_string())?;
             Ok(DeviceCustomFaceActiveState {
                 source,
                 group_id: Some(group_id),

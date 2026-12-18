@@ -187,7 +187,11 @@ fn clear_logs_tree(path: &Path) -> StorageCleanupEntry {
     clear_directory_tree(path, true, true)
 }
 
-fn clear_directory_tree(path: &Path, preserve_active_logs: bool, allow_recreate: bool) -> StorageCleanupEntry {
+fn clear_directory_tree(
+    path: &Path,
+    preserve_active_logs: bool,
+    allow_recreate: bool,
+) -> StorageCleanupEntry {
     let path_text = path.to_string_lossy().to_string();
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -195,11 +199,8 @@ fn clear_directory_tree(path: &Path, preserve_active_logs: bool, allow_recreate:
             return empty_cleanup_entry(path_text, StorageCleanupStatus::Missing);
         }
         Err(error) => {
-            return empty_cleanup_entry(
-                path_text,
-                StorageCleanupStatus::Failed,
-            )
-            .with_error(error.to_string());
+            return empty_cleanup_entry(path_text, StorageCleanupStatus::Failed)
+                .with_error(error.to_string());
         }
     };
 
@@ -210,7 +211,9 @@ fn clear_directory_tree(path: &Path, preserve_active_logs: bool, allow_recreate:
                 entry.removed_files = 1;
             }
             Err(error) => {
-                return entry.with_status(StorageCleanupStatus::Failed).with_error(error.to_string());
+                return entry
+                    .with_status(StorageCleanupStatus::Failed)
+                    .with_error(error.to_string());
             }
         }
         return entry;
@@ -221,7 +224,9 @@ fn clear_directory_tree(path: &Path, preserve_active_logs: bool, allow_recreate:
         entry.removed_bytes = metadata.len();
         entry.removed_files = 1;
         if let Err(error) = fs::remove_file(path) {
-            return entry.with_status(StorageCleanupStatus::Failed).with_error(error.to_string());
+            return entry
+                .with_status(StorageCleanupStatus::Failed)
+                .with_error(error.to_string());
         }
         if allow_recreate {
             if let Err(error) = fs::create_dir_all(path) {
@@ -455,12 +460,18 @@ mod tests {
         let settings_file = root.join(".cc-notice").join("settings.json");
         fs::create_dir_all(cache_root.join("nested")).expect("cache dir should exist");
         fs::create_dir_all(&logs_root).expect("logs dir should exist");
-        fs::create_dir_all(settings_file.parent().expect("settings parent should exist"))
-            .expect("settings parent should exist");
+        fs::create_dir_all(
+            settings_file
+                .parent()
+                .expect("settings parent should exist"),
+        )
+        .expect("settings parent should exist");
         fs::write(cache_root.join("one.txt"), "1234").expect("cache file should write");
-        fs::write(cache_root.join("nested").join("two.txt"), "123456").expect("cache file should write");
+        fs::write(cache_root.join("nested").join("two.txt"), "123456")
+            .expect("cache file should write");
         fs::write(logs_root.join(logging::LOG_FILE_NAME), "log entry").expect("log should write");
-        fs::write(logs_root.join("cc-notice.2026-09-01.log"), "old log").expect("archive should write");
+        fs::write(logs_root.join("cc-notice.2026-09-01.log"), "old log")
+            .expect("archive should write");
         fs::write(&settings_file, "settings remain").expect("settings should write");
 
         let result = clear_storage_for_paths(&cache_root, &logs_root);
@@ -491,7 +502,8 @@ mod tests {
         fs::create_dir_all(notes_file.parent().expect("notes parent should exist"))
             .expect("notes parent should exist");
         fs::write(&notes_file, "keep this file").expect("notes should write");
-        fs::write(logs_root.join(logging::RELAY_LOG_FILE_NAME), "relay log").expect("relay log should write");
+        fs::write(logs_root.join(logging::RELAY_LOG_FILE_NAME), "relay log")
+            .expect("relay log should write");
 
         let result = clear_storage_for_paths(&cache_root, &logs_root);
 

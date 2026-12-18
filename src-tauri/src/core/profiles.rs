@@ -78,6 +78,8 @@ pub struct HardwareRule {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HardwareOutput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pet_reaction: Option<crate::core::mascot_event::PetReaction>,
     #[serde(rename = "type")]
     pub output_type: HardwareOutputType,
     // DeviceChannel 字段。device-channel 输出只通过动作组表达，禁止恢复旧单动作字段。
@@ -243,6 +245,7 @@ pub enum HardwareOutputType {
     Webhook,
     Sound,
     DesktopNotice,
+    DesktopPet,
     Custom,
 }
 
@@ -384,6 +387,9 @@ impl NoticeProfile {
                     }
                     HardwareOutputType::Display => {
                         validate_display_output(&rule.output, &rule.id)?;
+                    }
+                    HardwareOutputType::DesktopPet if rule.output.pet_reaction.is_none() => {
+                        return Err(format!("missing pet reaction for {}",rule.id));
                     }
                     HardwareOutputType::DesktopNotice => {
                         validate_desktop_notice_output(&rule.output, &rule.id)?;
@@ -1317,6 +1323,7 @@ fn hardware_output_type_id(output_type: HardwareOutputType) -> &'static str {
         HardwareOutputType::Webhook => "webhook",
         HardwareOutputType::Sound => "sound",
         HardwareOutputType::DesktopNotice => "desktop-notice",
+        HardwareOutputType::DesktopPet => "desktop-pet",
         HardwareOutputType::Custom => "custom",
     }
 }

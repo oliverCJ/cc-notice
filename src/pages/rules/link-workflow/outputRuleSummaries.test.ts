@@ -47,6 +47,11 @@ describe('buildOutputRuleSummaries', () => {
         action: 'add'
       }),
       expect.objectContaining({
+        outputType: 'desktop-pet',
+        status: 'not-added',
+        action: 'add'
+      }),
+      expect.objectContaining({
         outputType: 'desktop-notice',
         status: 'not-added',
         action: 'add'

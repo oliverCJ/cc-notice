@@ -92,6 +92,11 @@ pub(crate) fn hook_target_test_state(name: &str) -> (std::path::PathBuf, AppStat
             DeviceTransportMonitorService::default(),
         )),
         desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+        desktop_pet_input_service: crate::test_support::test_pet_input(),
+        desktop_surface_service: Default::default(),
+        mascot_event_service: Default::default(),
+        mascot_plugin_hosts: Default::default(),
+        mascot_plugin_service: crate::test_support::test_pet_plugins(),
         runtime_monitor_service: Arc::new(Mutex::new(RuntimeMonitorService::default())),
         tool_bin_service: Mutex::new(test_tool_bin_service(&root)),
     };
@@ -130,6 +135,11 @@ pub(crate) fn minimal_app_state_for_root(root: &std::path::Path) -> AppState {
             DeviceTransportMonitorService::default(),
         )),
         desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+        desktop_pet_input_service: crate::test_support::test_pet_input(),
+        desktop_surface_service: Default::default(),
+        mascot_event_service: Default::default(),
+        mascot_plugin_hosts: Default::default(),
+        mascot_plugin_service: crate::test_support::test_pet_plugins(),
         runtime_monitor_service: Arc::new(Mutex::new(RuntimeMonitorService::default())),
         tool_bin_service: Mutex::new(test_tool_bin_service(root)),
     }
@@ -160,4 +170,15 @@ pub(crate) fn unique_temp_root(prefix: &str) -> std::path::PathBuf {
 pub(crate) fn home_env_lock() -> &'static Mutex<()> {
     static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
     LOCK.get_or_init(|| Mutex::new(()))
+}
+
+// 测试状态使用隔离的插件目录，不申请系统权限。
+pub(crate) fn test_pet_input() -> Arc<Mutex<crate::app_services::desktop_pet_input_service::BoxedDesktopPetInputService>> {
+    use crate::app_services::desktop_pet_input_service::{BoxedDesktopPetInputService, UnavailableDesktopPetInputBackend};
+    Arc::new(Mutex::new(BoxedDesktopPetInputService::new(Box::new(UnavailableDesktopPetInputBackend))))
+}
+
+pub(crate) fn test_pet_plugins() -> Mutex<crate::app_services::mascot_plugin_service::MascotPluginService> {
+    use crate::app_services::mascot_plugin_service::MascotPluginService;
+    Mutex::new(MascotPluginService::from_app_home(&unique_temp_root("cc-notice-pet-plugins")).expect("isolated plugin registry"))
 }

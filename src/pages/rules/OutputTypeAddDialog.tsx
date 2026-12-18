@@ -1,3 +1,4 @@
+import {PetOutputFields} from '../desktop-pet/PetReactionFields';
 import { useState } from 'react';
 import {
   HardwareOutput,
@@ -176,6 +177,7 @@ export function OutputTypeAddDialog({
                 </div>
               )}
 
+              {outputType === 'desktop-pet' && <PetOutputFields internalEvent={internalEvent} duration={draftOutput.durationMs} onDuration={durationMs=>setDraftOutput({...draftOutput,durationMs})} value={draftOutput.petReaction} change={petReaction=>setDraftOutput({...draftOutput,petReaction})}/>}
               {outputType === 'desktop-notice' && (
                 <div className="rounded-lg border bg-muted/20 p-3">
                   <p className="text-sm font-medium">

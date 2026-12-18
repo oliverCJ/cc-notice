@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_autostart::MacosLauncher;
 
 use crate::app_services::app_config_service::AppConfigService;
@@ -10,11 +10,15 @@ use crate::app_services::custom_face_pixelizer::CustomFacePixelizerSourceStore;
 use crate::app_services::custom_face_vectorizer::CustomFaceVectorizerSourceStore;
 use crate::app_services::custom_internal_event_service::CustomInternalEventService;
 use crate::app_services::desktop_notice_service::DesktopNoticeService;
+use crate::app_services::desktop_pet_input::platform_backend;
+use crate::app_services::desktop_pet_input_service::DesktopPetInputService;
 use crate::app_services::device_input_service::DeviceInputService;
 use crate::app_services::device_runtime_registry::DeviceRuntimeRegistry;
 use crate::app_services::device_transport_monitor_service::DeviceTransportMonitorService;
 use crate::app_services::inbound_event_service::InboundEventService;
 use crate::app_services::local_hook_server_service::LocalHookServerService;
+use crate::app_services::mascot_event_service::MascotEventService;
+use crate::app_services::mascot_plugin_service::MascotPluginService;
 use crate::app_services::output_executor::NativeOutputExecutor;
 use crate::app_services::profile_service::ProfileService;
 use crate::app_services::runtime_monitor::RuntimeMonitorService;
@@ -117,6 +121,33 @@ pub fn run() {
                 std::env::temp_dir().join(".cc-notice-fallback")
             });
 
+            let mut desktop_pet_input_service = DesktopPetInputService::from_settings_path(
+                platform_backend(),
+                app_home.join("desktop-pet-input.json"),
+            )
+            .unwrap_or_else(|error| {
+                tracing::warn!("failed to load desktop pet input settings: {error}");
+                DesktopPetInputService::new(platform_backend())
+            });
+            // 主窗口启动只预检权限，内置桌宠实际显示时才恢复输入。
+            let _ = desktop_pet_input_service.set_pet_visible(false);
+            match desktop_pet_input_service.resume_configured() {
+                Ok(status) => tracing::info!(?status, "desktop pet input startup state resolved"),
+                Err(error) => tracing::warn!(
+                    error,
+                    "desktop pet input startup resume failed; continuing without input sensing"
+                ),
+            }
+            let mascot_plugin_service = MascotPluginService::from_app_home(&app_home)
+                .map_err(|error| std::io::Error::other(format!("failed to initialize mascot plugin service: {error}")))?;
+            let desktop_surface_service =
+                crate::app_services::desktop_surface_service::DesktopSurfaceService::from_state_path(
+                    app_home.join("desktop-pet-state.json"),
+                )
+                .unwrap_or_else(|error| {
+                    tracing::warn!("failed to load desktop pet surface state: {error}");
+                    Default::default()
+                });
             let auth_token = Arc::new(Mutex::new(startup_auth_token(Some(&app_home))));
             tracing::info!(
                 elapsed_ms = startup_started.elapsed().as_millis() as u64,
@@ -221,6 +252,21 @@ pub fn run() {
                 ),
             ));
             let runtime_monitor_service = Arc::new(Mutex::new(RuntimeMonitorService::default()));
+            let mascot_event_service = Arc::new(Mutex::new(MascotEventService::default()));
+            let pet_app = app.handle().clone();
+            tauri::async_runtime::spawn(MascotEventService::dispatch_actions(
+                Arc::clone(&mascot_event_service),
+                move |snapshot| {
+                    for label in ["desktop-pet", "desktop-pet-protocol-test"] {
+                        let Some(window) = pet_app.get_webview_window(label) else { continue; };
+                        if window.is_visible().unwrap_or(false) {
+                            if let Err(error) = pet_app.emit_to(label, "cc-notice://pet-action", &snapshot) {
+                                tracing::warn!(label, %error, "desktop pet action delivery failed");
+                            }
+                        }
+                    }
+                },
+            ));
             let device_transport_monitor_service =
                 Arc::new(Mutex::new(DeviceTransportMonitorService::default()));
 
@@ -233,6 +279,7 @@ pub fn run() {
                 Arc::clone(&output_executor),
                 Arc::clone(&device_runtime_registry),
                 Arc::clone(&runtime_monitor_service),
+                Arc::clone(&mascot_event_service),
             );
             tracing::info!(
                 elapsed_ms = startup_started.elapsed().as_millis() as u64,
@@ -260,10 +307,48 @@ pub fn run() {
                 device_runtime_registry,
                 device_transport_monitor_service,
                 desktop_notice_service: Mutex::new(DesktopNoticeService::default()),
+                desktop_pet_input_service: Arc::new(Mutex::new(desktop_pet_input_service)),
+                desktop_surface_service: Mutex::new(desktop_surface_service),
+                mascot_plugin_hosts: Mutex::new(Default::default()),
+                mascot_plugin_service: Mutex::new(mascot_plugin_service),
+                mascot_event_service,
                 runtime_monitor_service,
                 tool_bin_service: Mutex::new(tool_bin_service),
             });
             if let Some(state) = app.try_state::<AppState>() {
+                let input_service = Arc::clone(&state.desktop_pet_input_service);
+                let input_app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let started = Instant::now();
+                    loop {
+                        let (events, paused) = match input_service.lock() {
+                            Ok(mut service) => {
+                                service.poll_backend();
+                                let events = service.drain_normalized_events(started.elapsed().as_millis() as u64);
+                                (events, service.wait_for_input().then(|| service.wake_signal()))
+                            }
+                            Err(error) => {
+                                tracing::warn!("desktop pet input service lock failed: {error}");
+                                break;
+                            }
+                        };
+                        for event in events {
+                            let label = "desktop-pet";
+                            if let Err(error) = input_app.emit_to(
+                                label,
+                                crate::core::desktop_pet_input::DESKTOP_PET_INPUT_EVENT,
+                                &event,
+                            ) {
+                                tracing::debug!(label, %error, "desktop pet input event emit skipped");
+                            }
+                        }
+                        if let Some(wake) = paused {
+                            wake.notified().await;
+                        }
+                        // 合并高频信号；没有输入或窗口隐藏时等待通知，不轮询。
+                        tokio::time::sleep(std::time::Duration::from_millis(16)).await;
+                    }
+                });
                 match state.desktop_notice_service.lock() {
                     Ok(service) => {
                         let desktop_notice_service = service.clone();
@@ -292,6 +377,16 @@ pub fn run() {
                 launched_at_login,
                 tray::is_tray_available(),
             );
+            // 仅在进程启动时检查一次，主窗口恢复、切换语言均不会重新显示桌宠。
+            if crate::app_services::desktop_pet_startup::enabled() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || {
+                    let state = handle.state::<AppState>();
+                    if let Err(error) = commands::desktop_pet::show_desktop_pet_window(handle.clone(), state) {
+                        tracing::warn!(%error, "failed to show desktop pet on startup");
+                    }
+                });
+            }
             if let Err(error) = shutdown_signal::install(app.handle().clone()) {
                 tracing::warn!("{error}");
             }
@@ -311,14 +406,62 @@ pub fn run() {
             commands::debug::software_notice_state,
             commands::diagnostics::diagnostics_snapshot,
             commands::desktop_notice::desktop_notice_instances,
+            commands::desktop_notice::desktop_notice_monitors,
             commands::desktop_notice::desktop_mascot_asset_packs,
             commands::desktop_notice::save_desktop_notice_instance,
             commands::desktop_notice::delete_desktop_notice_instance,
             commands::desktop_notice::preview_desktop_notice_instance,
             commands::desktop_notice::preview_desktop_notice_rule_effect,
             commands::desktop_notice::hide_desktop_notice_instance,
+            commands::desktop_notice::desktop_notice_window_ready,
             commands::desktop_notice::desktop_notice_window_payload,
             commands::desktop_notice::save_desktop_notice_window_bounds,
+            commands::desktop_pet_input::desktop_pet_input_snapshot,
+            commands::desktop_pet_input::save_desktop_pet_input_settings,
+            commands::desktop_pet_input::request_desktop_pet_input_permission,
+            commands::desktop_pet_input::open_desktop_pet_input_system_settings,
+            commands::desktop_pet_input::start_desktop_pet_input,
+            commands::desktop_pet_input::stop_desktop_pet_input,
+            commands::desktop_pet::start_desktop_pet_test_session,
+            commands::desktop_pet::trigger_desktop_pet_test_reaction,
+            commands::desktop_pet::stop_desktop_pet_test_session,
+            commands::desktop_pet::desktop_pet_control_snapshot,
+            commands::desktop_pet::set_desktop_pet_startup,
+            commands::desktop_pet::set_desktop_pet_size,
+            commands::desktop_pet::preview_desktop_pet_size,
+            commands::desktop_pet::desktop_pet_monitors,
+            commands::desktop_pet::open_desktop_pet_window,
+            commands::desktop_pet::open_desktop_pet_protocol_test_window,
+            commands::desktop_pet::hide_desktop_pet,
+            commands::desktop_pet::reset_desktop_pet_position,
+            commands::desktop_pet::open_desktop_pet_settings,
+            commands::desktop_pet::set_desktop_pet_monitor,
+            commands::desktop_pet::report_desktop_pet_status,
+            commands::desktop_pet::shutdown_desktop_pet,
+            commands::desktop_pet::register_desktop_surface,
+            commands::desktop_pet::desktop_surface_state,
+            commands::desktop_pet::show_desktop_surface,
+            commands::desktop_pet::hide_desktop_surface,
+            commands::desktop_pet::update_desktop_surface_hit_test,
+            commands::desktop_pet::begin_mascot_plugin_host,
+            commands::desktop_pet::mascot_plugin_host_status,
+            commands::desktop_pet::handle_mascot_plugin_host_message,
+            commands::desktop_pet::shutdown_mascot_plugin_host,
+            commands::mascot_event::connect_mascot_target,
+            commands::mascot_event::disconnect_mascot_target,
+            commands::mascot_event::mascot_target_snapshot,
+            commands::mascot_plugin::mascot_plugins,
+            commands::mascot_plugin::mascot_plugin_diagnostics,
+            commands::mascot_plugin::install_local_mascot_plugin,
+            commands::mascot_plugin::accept_mascot_plugin_license,
+            commands::mascot_plugin::grant_mascot_plugin_permissions,
+            commands::mascot_plugin::enable_mascot_plugin,
+            commands::mascot_plugin::disable_mascot_plugin,
+            commands::mascot_plugin::rollback_mascot_plugin,
+            commands::mascot_plugin::select_mascot_asset,
+            commands::mascot_plugin::set_mascot_plugin_setting,
+            commands::mascot_plugin::mascot_plugin_setting,
+            commands::mascot_plugin::uninstall_mascot_plugin,
             commands::external_link::open_external_url,
             commands::app_update::check_for_app_update,
             commands::device::device_runtime_states,
