@@ -65,6 +65,28 @@ describe('useAppUpdate', () => {
     expect(result.current.error).toBe('network unavailable');
   });
 
+  test('manual check shares automatic failure and can retry', async () => {
+    let reject!: (reason: string) => void;
+    checkForAppUpdateMock.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail;
+      })
+    );
+    const { result } = renderHook(() => useAppUpdate());
+    await act(async () => {
+      const joined = result.current.checkManually();
+      reject('update_network');
+      await expect(joined).resolves.toBeNull();
+    });
+    expect(checkForAppUpdateMock).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBe('update_network');
+    await act(async () => {
+      await result.current.checkManually();
+    });
+    expect(checkForAppUpdateMock).toHaveBeenCalledTimes(2);
+    expect(result.current.result).toEqual(updateResult);
+  });
+
   test('prevents concurrent manual checks', async () => {
     let resolveDeferred!: (value: typeof updateResult) => void;
     const deferred = new Promise<typeof updateResult>((resolve) => {

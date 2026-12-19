@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Once;
 use std::time::{Duration, Instant};
 
 use tauri::Manager;
@@ -828,7 +827,7 @@ fn stable_desktop_notice_error(code: DesktopNoticeErrorCode) -> String {
 }
 
 async fn send_webhook_request(request: WebhookRequest) -> Result<(), String> {
-    install_rustls_provider();
+    super::install_rustls_provider();
     let method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|error| format!("invalid webhook method {}: {error}", request.method))?;
     let client = reqwest::ClientBuilder::new()
@@ -859,13 +858,6 @@ async fn send_webhook_request(request: WebhookRequest) -> Result<(), String> {
     Err(format!(
         "webhook request returned non-success status: {status}"
     ))
-}
-
-fn install_rustls_provider() {
-    static INSTALL: Once = Once::new();
-    INSTALL.call_once(|| {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
 }
 
 fn parse_webhook_headers(headers_json: &str) -> Result<Vec<(String, String)>, String> {

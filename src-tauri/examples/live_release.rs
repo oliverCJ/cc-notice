@@ -1,0 +1,1 @@
+fn main() { let r = tauri::async_runtime::block_on(cc_notice::app_services::app_update_service::check_for_update("1.4.0")).unwrap(); println!("latest={} notes={} url={}", r.latest_version, r.release_body.chars().count(),r.release_url); }

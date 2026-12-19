@@ -117,6 +117,20 @@ fn falls_back_to_tag_name_when_release_name_is_missing() {
     assert_eq!(result.status, AppUpdateStatus::UpToDate);
 }
 
+#[test]
+fn builds_update_client_without_relying_on_webhook_initialization() {
+    let client = build_update_client("1.4.0").expect("update client should build");
+    drop(client);
+    assert!(build_update_client("1.4.0").is_ok());
+}
+
+#[test]
+fn identifies_github_rate_limit_responses_without_misclassifying_other_forbidden_responses() {
+    assert!(is_rate_limited(429, None));
+    assert!(is_rate_limited(403, Some("0")));
+    assert!(!is_rate_limited(403, None));
+}
+
 fn github_release(tag_name: &str, draft: bool, prerelease: bool, html_url: &str) -> GithubRelease {
     GithubRelease {
         tag_name: tag_name.to_string(),

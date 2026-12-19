@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
@@ -9,6 +9,20 @@ const LATEST_RELEASE_API_URL: &str =
 const RELEASE_URL_PREFIX: &str = "https://github.com/oliverCJ/cc-notice/releases/";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn build_update_client(current_version: &str) -> Result<Client, String> {
+    super::install_rustls_provider();
+    Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .user_agent(format!("CC-Notice/{current_version}"))
+        .build()
+        .map_err(|error| format!("failed to create app update client: {error}"))
+}
+
+fn is_rate_limited(status: u16, remaining: Option<&str>) -> bool {
+    status == 429 || (status == 403 && remaining == Some("0"))
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub struct StableVersion {
@@ -119,19 +133,28 @@ pub fn build_update_result(
 }
 
 pub async fn check_for_update(current_version: &str) -> Result<AppUpdateCheckResult, String> {
-    let client = Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
-        .user_agent(format!("CC-Notice/{current_version}"))
-        .build()
-        .map_err(|error| format!("failed to create app update client: {error}"))?;
+    let started = Instant::now();
+    let client = build_update_client(current_version)?;
+    tracing::debug!(
+        elapsed_ms = started.elapsed().as_millis(),
+        "update client ready"
+    );
 
     let response = client
         .get(LATEST_RELEASE_API_URL)
         .send()
         .await
-        .map_err(|error| format!("failed to request latest app release: {error}"))?;
+        .map_err(update_request_error)?;
     let status = response.status();
+    tracing::debug!(%status, elapsed_ms = started.elapsed().as_millis(), "received GitHub release headers");
+    let remaining = response
+        .headers()
+        .get("x-ratelimit-remaining")
+        .and_then(|value| value.to_str().ok());
+    if is_rate_limited(status.as_u16(), remaining) {
+        tracing::warn!(status = %status, "github latest release request was rate limited");
+        return Err("update_rate_limit".to_string());
+    }
     if !status.is_success() {
         tracing::warn!(status = %status, "github latest release request returned an error");
         return Err(format!(
@@ -139,12 +162,21 @@ pub async fn check_for_update(current_version: &str) -> Result<AppUpdateCheckRes
         ));
     }
 
-    let body = response
-        .text()
-        .await
-        .map_err(|error| format!("failed to read latest app release: {error}"))?;
+    let body = response.text().await.map_err(update_request_error)?;
     let release = parse_github_release(&body)?;
-    build_update_result(current_version, release)
+    let result = build_update_result(current_version, release)?;
+    tracing::info!(elapsed_ms = started.elapsed().as_millis(), latest = %result.latest_version, "checked GitHub release");
+    Ok(result)
+}
+
+fn update_request_error(error: reqwest::Error) -> String {
+    tracing::warn!(?error, "GitHub release request failed");
+    if error.is_timeout() {
+        "update_timeout"
+    } else {
+        "update_network"
+    }
+    .to_owned()
 }
 
 fn parse_version_part(value: &str) -> Option<u64> {

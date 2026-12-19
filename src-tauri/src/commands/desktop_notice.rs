@@ -160,7 +160,7 @@ pub async fn desktop_mascot_asset_packs() -> Result<CustomMascotScanResult, Stri
 }
 
 #[tauri::command]
-pub fn save_desktop_notice_instance(
+pub async fn save_desktop_notice_instance(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
     instance: DesktopNoticeInstance,
@@ -195,7 +195,10 @@ pub fn save_desktop_notice_instance(
         (saved_config.desktop_notice_instances, saved_instance)
     };
     let desktop_notice_service = clone_desktop_notice_service(&state)?;
-    desktop_notice_service.update_preview_if_open(&app, &saved_instance)?;
+    run_desktop_notice_window_task("update_preview_if_open", move || {
+        desktop_notice_service.update_preview_if_open(&app, &saved_instance)
+    })
+    .await?;
     tracing::info!(
         count = saved_instances.len(),
         "desktop notice instance saved"

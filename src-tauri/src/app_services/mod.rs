@@ -67,3 +67,11 @@ mod custom_face_pixelizer_tests;
 mod custom_face_vectorizer_tests;
 #[cfg(test)]
 mod custom_internal_event_service_tests;
+
+// reqwest 禁用了默认提供程序；版本检查和 Webhook 均可能是首个 HTTPS 请求。
+fn install_rustls_provider() {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    });
+}

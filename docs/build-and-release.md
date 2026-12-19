@@ -2,7 +2,7 @@
 
 ## 版本规则
 
-当前正式版本为 `1.3.0`。后续常规功能和修复优先升级小版本号，例如 `1.3.1`、`1.3.2`；只有出现明确不兼容变更、发布策略重构或重大功能边界调整时，才升级中版本或大版本。
+当前候选版本为 `1.4.0`，未发布。后续常规修复优先升级补丁版本号，例如 `1.4.1`、`1.4.2`；只有出现明确不兼容变更、发布策略重构或重大功能边界调整时，才升级中版本或大版本。
 
 发版前必须同步以下位置的版本号：
 
@@ -242,6 +242,13 @@ app 仓库发布包继续内置 `src-tauri/assets/firmware` 目录下的固件�
 如果固件有变更，维护者需要先在本地固件工程完成构建和测试，再把生成后的固件产物同步到 `src-tauri/assets/firmware` 并随 app 仓库提交。GitHub Actions 的 CI 和 Release workflow 不运行固件构建脚本。
 
 `npm run test` 中与固件相关的默认测试只检查 app 仓库内置的 `src-tauri/assets/firmware/manifest.json`、固件产物文件和 `src-tauri/templates/boards.yaml` 是否自洽。根目录 `firmware/` 源码 invariant 不属于 app 仓库 CI 边界。
+
+## Windows 测试包（不发布）
+
+1. 在 [Release 工作流](https://github.com/oliverCJ/cc-notice/actions/workflows/release.yml) 选择 Run workflow，选已推送的测试分支（如 `fea/pet`），将 `target` 设为 `windows`。不要选标签。工作流读取远端提交，不包含本地改动。
+2. 运行成功后在 Artifacts 下载 `cc-notice-windows`，解压后使用 `*-setup.exe`，不要把 relay 当作安装器。核对运行提交和安装包版本。手动构建分支不会发布 GitHub Release。
+3. 若在 Windows 本机已有 Node.js 22、Rust MSVC、Visual Studio C++ 构建工具和 WebView2，可在仓库根目录执行 `npm ci`、`npm run package:win`。安装包在 `src-tauri/target/release/bundle/nsis/`。用 PowerShell 的 `Get-FileHash -Algorithm SHA256` 对比可信构建端提供的校验值。
+4. 先检查旧版覆盖升级和配置保留，再以普通用户启动，验证桌宠隐藏恢复、多屏缩放、键鼠分区、AI 通知替换与程序退出。安装器请求管理员权限不等于运行桌宠需要管理员权限。
 
 ## GitHub Actions
 

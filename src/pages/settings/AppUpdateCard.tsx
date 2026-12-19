@@ -13,6 +13,12 @@ type AppUpdateCardProps = {
 
 export function AppUpdateCard({ state, onCheck, onOpenDownload }: AppUpdateCardProps) {
   const t = useI18n();
+  const errors = new Map([
+    ['update_network', t('settings.update.networkError')],
+    ['update_rate_limit', t('settings.update.rateLimit')],
+    ['update_timeout', t('settings.update.requestTimeout')],
+    ['app update check timed out', t('settings.update.checkTimeout')],
+  ]);
   const result = state.result;
   const publishedAt = formatPublishedAt(result?.publishedAt ?? null, navigator.language);
   const updateAvailable = result?.status === 'update-available';
@@ -75,7 +81,7 @@ export function AppUpdateCard({ state, onCheck, onOpenDownload }: AppUpdateCardP
 
         {state.error && (
           <p className="text-sm text-destructive">
-            {t('settings.update.checkFailed', { error: state.error })}
+            {t('settings.update.checkFailed', { error: errors.get(state.error) ?? state.error })}
           </p>
         )}
 

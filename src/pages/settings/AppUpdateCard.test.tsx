@@ -59,6 +59,16 @@ describe('AppUpdateCard', () => {
     expect(screen.getByRole('button', { name: '检查中...' })).toBeDisabled();
   });
 
+  test.each([
+    ['update_network', '无法连接 GitHub'],
+    ['update_rate_limit', 'GitHub 请求次数已达上限'],
+    ['update_timeout', '请求超时'],
+    ['app update check timed out', '检查超时'],
+  ])('explains %s in the selected language', (error, message) => {
+    renderCard({ ...availableState, status: 'error', error });
+    expect(screen.getByText(/检查新版本失败/)).toHaveTextContent(message);
+  });
+
   test('shows an error without hiding the previous release result', () => {
     renderCard({ ...availableState, status: 'error', error: '网络不可用' });
 

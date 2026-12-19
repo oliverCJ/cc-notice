@@ -115,7 +115,6 @@ pub fn select_desktop_notice_monitor<'a>(
     target_monitor_id
         .and_then(|target| monitors.iter().find(|monitor| monitor.id == target))
         .or_else(|| monitors.iter().find(|monitor| monitor.primary))
-        .or_else(|| monitors.first())
 }
 
 #[derive(Debug, Clone)]
@@ -317,8 +316,9 @@ impl DesktopNoticeService {
     ) -> Result<(), String> {
         self.store_window_payload(&instance.id, payload.clone());
         let label = desktop_notice_window_label(&instance.id);
+        let edge = edge_geometry(app, instance)?;
         if let Some(window) = app.get_webview_window(&label) {
-            apply_window_state(app, &window, instance).map_err(|error| {
+            apply_window_state(app, &window, instance, edge).map_err(|error| {
                 tracing::warn!(
                     instance_id = instance.id,
                     error = %error,
@@ -348,7 +348,6 @@ impl DesktopNoticeService {
         }
 
         let route = desktop_notice_window_route(&instance.id);
-        let initial_size = initial_window_size(app, instance);
         let bootstrap_script = desktop_notice_bootstrap_script(payload)?;
         let builder = WebviewWindowBuilder::new(app, label.clone(), WebviewUrl::App(route.into()))
             .title(format!("CC Notice - {}", instance.name))
@@ -361,8 +360,20 @@ impl DesktopNoticeService {
             .skip_taskbar(true)
             .focused(false)
             .visible(false)
-            .inner_size(initial_size.width as f64, initial_size.height as f64)
             .min_inner_size(10.0, 10.0);
+        // 构造器只接收逻辑尺寸；首次创建时就指定目标屏，避免跨屏后才纠正 DPI。
+        let builder = if let Some(edge) = edge {
+            let (x, y, width, height) = logical_bounds(edge.area, edge.scale);
+            let builder = builder.inner_size(width, height);
+            #[cfg(target_os = "macos")]
+            let builder = builder.position(x, y);
+            #[cfg(not(target_os = "macos"))]
+            let _ = (x, y);
+            builder
+        } else {
+            let size = initial_window_size(app, instance);
+            builder.inner_size(size.width as f64, size.height as f64)
+        };
 
         let window = builder.build().map_err(|error| {
             tracing::warn!(
@@ -372,7 +383,7 @@ impl DesktopNoticeService {
             );
             error_code(DesktopNoticeErrorCode::WindowCreateFailed)
         })?;
-        apply_window_state(app, &window, instance).map_err(|error| {
+        apply_window_state(app, &window, instance, edge).map_err(|error| {
             tracing::warn!(
                 instance_id = instance.id,
                 error = %error,
@@ -441,7 +452,8 @@ impl DesktopNoticeService {
         let Some(window) = app.get_webview_window(&label) else {
             return Ok(());
         };
-        apply_window_state(app, &window, instance).map_err(|error| {
+        let edge = edge_geometry(app, instance)?;
+        apply_window_state(app, &window, instance, edge).map_err(|error| {
             tracing::warn!(
                 instance_id = instance.id,
                 error = %error,
@@ -936,12 +948,16 @@ fn apply_window_state<R: tauri::Runtime>(
     app: &AppHandle<R>,
     window: &tauri::WebviewWindow<R>,
     instance: &DesktopNoticeInstance,
+    edge: Option<EdgeGeometry>,
 ) -> Result<(), tauri::Error> {
     window.set_title(&format!("CC Notice - {}", instance.name))?;
     window.set_background_color(Some(tauri::utils::config::Color(0, 0, 0, 0)))?;
     window.set_always_on_top(instance.always_on_top)?;
     window.set_ignore_cursor_events(window_should_ignore_cursor_events(instance))?;
     window.set_shadow(false)?;
+    if let Some(edge) = edge {
+        return place_edge_window(window, edge);
+    }
     window.set_size(initial_window_size(app, instance))?;
     if let Some(position) = initial_window_position(app, instance) {
         window.set_position(position)?;
@@ -961,12 +977,7 @@ fn initial_window_size<R: tauri::Runtime>(
     app: &AppHandle<R>,
     instance: &DesktopNoticeInstance,
 ) -> PhysicalSize<u32> {
-    let work_area = if instance.variant == DesktopNoticeVariant::EdgeLightbar {
-        edge_lightbar_work_area(app, instance)
-    } else {
-        primary_work_area(app)
-    };
-    if let Some(work_area) = work_area {
+    if let Some(work_area) = primary_work_area(app) {
         return window_size_for_instance(instance, work_area);
     }
     let size = instance_window_size(instance);
@@ -977,10 +988,6 @@ fn initial_window_position<R: tauri::Runtime>(
     app: &AppHandle<R>,
     instance: &DesktopNoticeInstance,
 ) -> Option<PhysicalPosition<i32>> {
-    if instance.variant == DesktopNoticeVariant::EdgeLightbar {
-        let work_area = edge_lightbar_work_area(app, instance)?;
-        return Some(PhysicalPosition::new(work_area.x, work_area.y));
-    }
     let (size, preset_position, bounds_override) = instance_position_config(instance);
     if let Some(bounds) = bounds_override {
         let monitor = app.primary_monitor().ok().flatten()?;
@@ -1010,63 +1017,127 @@ fn initial_window_position<R: tauri::Runtime>(
     ))
 }
 
-fn edge_lightbar_work_area<R: tauri::Runtime>(
+#[derive(Clone, Copy, Debug)]
+struct EdgeGeometry {
+    area: WorkArea,
+    scale: f64,
+}
+
+fn require_edge_monitor<T>(monitor: Option<T>, hide: impl FnOnce()) -> Result<T, String> {
+    monitor.ok_or_else(|| {
+        hide();
+        error_code(DesktopNoticeErrorCode::WindowUpdateFailed)
+    })
+}
+
+fn edge_geometry<R: tauri::Runtime>(
     app: &AppHandle<R>,
     instance: &DesktopNoticeInstance,
-) -> Option<WorkArea> {
-    let target_monitor_id = instance
+) -> Result<Option<EdgeGeometry>, String> {
+    if instance.variant != DesktopNoticeVariant::EdgeLightbar {
+        return Ok(None);
+    }
+    let target = instance
         .edge_lightbar
         .as_ref()
-        .and_then(|settings| settings.target_monitor_id.as_deref());
-    let monitors = app.available_monitors().ok()?;
-    let primary_id = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map(|monitor| monitor_id(&monitor));
-    let descriptors = monitors
-        .iter()
-        .map(|monitor| {
-            let id = monitor_id(monitor);
-            let work_area = monitor.work_area();
-            DesktopNoticeMonitorDescriptor {
-                primary: primary_id.as_deref() == Some(id.as_str()),
-                id,
-                work_area: DesktopNoticeWorkArea {
-                    x: work_area.position.x,
-                    y: work_area.position.y,
-                    width: work_area.size.width,
-                    height: work_area.size.height,
-                },
+        .and_then(|s| s.target_monitor_id.as_deref());
+    // 跟随主屏不依赖枚举顺序或显示器名称；指定屏断开时不改写保存的 ID。
+    let selected = target.and_then(|id| {
+        app.available_monitors()
+            .ok()?
+            .into_iter()
+            .find(|m| monitor_id(m) == id)
+    });
+    if target.is_some() && selected.is_none() {
+        tracing::warn!(?target, "edge monitor unavailable; using primary");
+    }
+    let monitor = require_edge_monitor(
+        selected.or_else(|| app.primary_monitor().ok().flatten()),
+        || {
+            tracing::warn!(?target, "no monitor available for edge lightbar");
+            if let Some(window) = app.get_webview_window(&desktop_notice_window_label(&instance.id))
+            {
+                if let Err(error) = window.hide() {
+                    tracing::warn!(%error, "failed to hide unpositioned edge lightbar");
+                }
             }
-        })
-        .collect::<Vec<_>>();
-    let selected = select_desktop_notice_monitor(target_monitor_id, &descriptors)?;
-    tracing::info!(
-        instance_id = instance.id,
-        target_monitor_id = ?target_monitor_id,
-        primary_monitor_id = ?primary_id,
-        selected_monitor_id = selected.id,
-        work_area_x = selected.work_area.x,
-        work_area_y = selected.work_area.y,
-        work_area_width = selected.work_area.width,
-        work_area_height = selected.work_area.height,
+        },
+    )?;
+    let work = monitor.work_area();
+    let edge = EdgeGeometry {
+        area: WorkArea {
+            x: work.position.x,
+            y: work.position.y,
+            width: work.size.width,
+            height: work.size.height,
+        },
+        scale: monitor.scale_factor(),
+    };
+    tracing::debug!(
+        ?target,
+        ?edge,
+        monitor = monitor_id(&monitor),
         "resolved edge lightbar target monitor"
     );
-    if target_monitor_id.is_some_and(|target| target != selected.id) {
-        tracing::warn!(
-            instance_id = instance.id,
-            target_monitor_id = ?target_monitor_id,
-            fallback_monitor_id = selected.id,
-            "desktop notice target monitor unavailable; using fallback"
-        );
+    Ok(Some(edge))
+}
+
+fn place_edge_window<R: tauri::Runtime>(
+    window: &tauri::WebviewWindow<R>,
+    edge: EdgeGeometry,
+) -> tauri::Result<()> {
+    let read_bounds = || -> tauri::Result<WorkArea> {
+        let pos = window.outer_position()?;
+        let size = window.inner_size()?;
+        Ok(WorkArea {
+            x: pos.x,
+            y: pos.y,
+            width: size.width,
+            height: size.height,
+        })
+    };
+    let matches = |actual| -> tauri::Result<bool> {
+        Ok(bounds_match(actual, edge.area) && (window.scale_factor()? - edge.scale).abs() < 0.001)
+    };
+    if matches(read_bounds()?)? {
+        return Ok(());
     }
-    Some(WorkArea {
-        x: selected.work_area.x,
-        y: selected.work_area.y,
-        width: selected.work_area.width,
-        height: selected.work_area.height,
-    })
+    let visible = window.is_visible()?;
+    if visible {
+        window.hide()?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // macOS 会以窗口当前所在屏幕的比例解释物理值，因此显式传入目标屏逻辑值。
+        let (x, y, w, h) = logical_bounds(edge.area, edge.scale);
+        window.set_size(tauri::LogicalSize::new(w, h))?;
+        window.set_position(tauri::LogicalPosition::new(x, y))?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        window.set_position(PhysicalPosition::new(edge.area.x, edge.area.y))?;
+        window.set_size(PhysicalSize::new(edge.area.width, edge.area.height))?;
+    }
+    // 原生移动和缩放可能排队执行。只在工作线程等待实际边界，不延迟已就位的首帧。
+    let start = std::time::Instant::now();
+    loop {
+        let actual = read_bounds()?;
+        if matches(actual)? {
+            if visible {
+                window.show()?;
+            }
+            return Ok(());
+        }
+        if start.elapsed() >= Duration::from_millis(250) {
+            tracing::warn!(?actual, ?edge, "edge lightbar geometry did not settle");
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "edge lightbar geometry mismatch",
+            )
+            .into());
+        }
+        std::thread::sleep(Duration::from_millis(8));
+    }
 }
 
 fn monitor_id(monitor: &tauri::Monitor) -> String {
@@ -1242,6 +1313,22 @@ fn desktop_notice_bounds_from_surface(
         height: bounds.height,
         source_work_area,
     }
+}
+
+fn bounds_match(actual: WorkArea, expected: WorkArea) -> bool {
+    actual.x.abs_diff(expected.x) <= 1
+        && actual.y.abs_diff(expected.y) <= 1
+        && actual.width.abs_diff(expected.width) <= 1
+        && actual.height.abs_diff(expected.height) <= 1
+}
+
+fn logical_bounds(work_area: WorkArea, scale_factor: f64) -> (f64, f64, f64, f64) {
+    (
+        work_area.x as f64 / scale_factor,
+        work_area.y as f64 / scale_factor,
+        work_area.width as f64 / scale_factor,
+        work_area.height as f64 / scale_factor,
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1550,6 +1637,86 @@ mod tests {
         assert!(payload.custom_lightbar.is_none());
         assert!(payload.edge_lightbar.is_none());
         assert!(payload.preview_mode);
+    }
+
+    #[test]
+    fn edge_lightbar_logical_bounds_convert_physical_work_area_by_scale() {
+        assert_eq!(
+            logical_bounds(
+                WorkArea {
+                    x: 0,
+                    y: 76,
+                    width: 2940,
+                    height: 1836,
+                },
+                2.0
+            ),
+            (0.0, 38.0, 1470.0, 918.0)
+        );
+        assert_eq!(
+            logical_bounds(
+                WorkArea {
+                    x: 1470,
+                    y: -438,
+                    width: 2560,
+                    height: 1440,
+                },
+                1.0
+            ),
+            (1470.0, -438.0, 2560.0, 1440.0)
+        );
+    }
+
+    #[test]
+    fn edge_lightbar_show_gate_rejects_other_screen_and_accepts_rounding() {
+        let expected = WorkArea {
+            x: 0,
+            y: 76,
+            width: 2940,
+            height: 1836,
+        };
+        assert!(bounds_match(WorkArea { y: 75, ..expected }, expected));
+        assert!(!bounds_match(
+            WorkArea {
+                x: 1470,
+                y: -438,
+                ..expected
+            },
+            expected
+        ));
+        assert!(!bounds_match(
+            WorkArea {
+                width: 1470,
+                ..expected
+            },
+            expected
+        ));
+    }
+
+    #[test]
+    fn edge_lightbar_hides_existing_window_if_target_cannot_be_resolved() {
+        let mut hidden = false;
+        assert!(require_edge_monitor(None::<()>, || hidden = true).is_err());
+        assert!(hidden);
+        assert_eq!(
+            require_edge_monitor(Some(42), || panic!("must not hide")).unwrap(),
+            42
+        );
+    }
+
+    #[test]
+    fn edge_lightbar_missing_screen_does_not_pick_arbitrary_monitor() {
+        let secondary = [DesktopNoticeMonitorDescriptor {
+            id: "secondary".into(),
+            primary: false,
+            work_area: DesktopNoticeWorkArea {
+                x: 1470,
+                y: -438,
+                width: 2560,
+                height: 1440,
+            },
+        }];
+        assert!(select_desktop_notice_monitor(None, &secondary).is_none());
     }
 
     #[test]

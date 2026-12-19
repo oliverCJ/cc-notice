@@ -47,7 +47,8 @@ export function useAppUpdate() {
     }
 
     if (requestRef.current) {
-      return requestRef.current;
+      // 首次调用负责记录失败；并发的手动检查也应得到同样的空结果。
+      return requestRef.current.catch(() => null);
     }
 
     setState((current) => ({ ...current, status: 'checking', checking: true, error: null }));
