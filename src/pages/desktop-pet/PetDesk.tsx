@@ -5,7 +5,11 @@ export function PetDesk({
   mint,
   deep,
   paint,
+  armStroke,
+  armId,
 }: {
+  armStroke?: string;
+  armId?: string;
   mint: string;
   deep: string;
   paint: (name: string) => string;
@@ -81,8 +85,8 @@ export function PetDesk({
           </g>
         </g>
       </g>
-      <g fill={paint('sleeve')} strokeWidth="2.4">
-        <path data-part="leftArm" d="M83 180 Q82 247 118 235 Q138 231 118 180Z" />
+      <g fill={paint('sleeve')} stroke={armStroke} strokeWidth={armStroke ? 1.5 : 2.4}>
+        <path id={armId} data-part="leftArm" d="M83 180 Q82 247 118 235 Q138 231 118 180Z" />
         <path data-part="arm" d="M185 180 Q182 244 218 235 Q238 231 221 180Z" />
       </g>
       <g data-part="tapL" opacity="0" strokeWidth="3.5" stroke="#fff1a8">
@@ -110,12 +114,13 @@ export function PetDesk({
       {[112, 212].map((x, i) => (
         <g
           key={x}
+          id={!i && armId ? armId + 'Toes' : undefined}
           data-part={i ? 'right' : 'left'}
           data-testid={i ? 'desktop-pet-canvas-paw-right' : 'desktop-pet-canvas-paw-left'}
         >
           <g transform={`translate(${x} 222)`}>
-            {!i && (
-              <g data-part="pad" opacity="0" stroke="none" fill="#cc917b">
+            {(!i || armId) && (
+              <g data-part={i ? 'padR' : 'pad'} opacity="0" stroke="none" fill="#cc917b">
                 <path d="M-8 0 Q-9 -5 -4 -6 Q0 -10 4 -6 Q10 -5 8 0 Q7 4 0 2 Q-8 4 -8 0" />
                 <ellipse cx="-8" cy="6" rx="2.7" ry="3" />
                 <ellipse cx="0" cy="8" rx="2.8" ry="3.4" />
