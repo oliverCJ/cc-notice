@@ -1,6 +1,9 @@
 import { useId } from 'react';
 import { PetDesk } from './PetDesk';
 
+// 裁剪与描边沿用同一条上唇，张嘴时不挪动原先的嘴角和嘴斑。
+const upperLip = 'M142 124C147 131 155 130 160 124C165 130 173 131 178 124';
+
 // 画面中可能同时存在设置预览和桌面实例，所有画笔和裁剪区域按实例分配。
 export function CalicoPet({ body }: { body: React.Ref<SVGPathElement> }) {
   const id = useId().replace(/:/g, '');
@@ -8,6 +11,9 @@ export function CalicoPet({ body }: { body: React.Ref<SVGPathElement> }) {
   return (
     <g strokeLinecap="round" strokeLinejoin="round" stroke="none">
       <defs>
+        <clipPath id={id + 'lipEdge'}>
+          <path d={upperLip + 'V148H142Z'} />
+        </clipPath>
         <linearGradient id={id + 'white'} x2=".24" y2="1">
           <stop stopColor="#fffef7" />
           <stop offset=".55" stopColor="#fffaf1" />
@@ -379,9 +385,25 @@ export function CalicoPet({ body }: { body: React.Ref<SVGPathElement> }) {
                   fill="#865738"
                   d="M130 116L141 119L132 119M137 122L150 120L146 123M176 113L188 114L178 116M181 118L193 117L186 120L175 121Z"
                 />
+                <g clipPath={paint('lipEdge')}>
+                  <ellipse
+                    data-part="wonder"
+                    opacity="0"
+                    cx="160"
+                    cy="128"
+                    rx="5"
+                    ry="6"
+                    fill="#6e3936"
+                  />
+                  <g data-part="smile" opacity="0">
+                    <path d="M147 123H173C171 141 149 141 147 123Z" fill="#633338" />
+                    <path d="M154 133Q160 128 166 133Q160 139 154 133" fill="#f5918a" />
+                  </g>
+                </g>
+                <path d="M160 119V124" stroke="#68463c" strokeWidth="1.65" />
                 <path
                   data-part="mouth"
-                  d="M160 119V124C155 130 147 131 142 124M160 124C165 130 173 131 178 124"
+                  d={upperLip}
                   stroke="#68463c"
                   fill="none"
                   strokeWidth="1.65"
@@ -402,24 +424,11 @@ export function CalicoPet({ body }: { body: React.Ref<SVGPathElement> }) {
                 <path
                   data-part="concern"
                   opacity="0"
-                  d="M151 130Q160 122 169 130"
+                  d="M151 130Q160 118 169 130"
                   stroke="#75483e"
                   strokeWidth="2.3"
                   fill="none"
                 />
-                <ellipse
-                  data-part="wonder"
-                  opacity="0"
-                  cx="160"
-                  cy="127"
-                  rx="4"
-                  ry="5"
-                  fill="#6e3936"
-                />
-                <g data-part="smile" opacity="0">
-                  <path d="M147 123Q160 127 173 123Q160 146 147 123" fill="#633338" />
-                  <path d="M154 131Q160 127 166 131Q160 137 154 131" fill="#f5918a" />
-                </g>
                 <g data-part="blush" opacity="0" fill="#ef8581" fillOpacity=".63">
                   <ellipse cx="111" cy="109" rx="10" ry="4" />
                   <ellipse cx="209" cy="109" rx="10" ry="4" />

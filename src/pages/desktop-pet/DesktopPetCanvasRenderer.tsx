@@ -1,9 +1,12 @@
+import { createCatMouth } from './catMouth';
+import { doudouIdle, paintDoudou, lipY } from './doudouMotion';
 import { calicoPreset } from './calicoPreset';
 import { calicoArm } from './calicoArm';
 import { limitBubble, eventPresets, effectiveReaction } from '@/domain/petReaction';
 import { useI18n } from '@/i18n';
 import { PetPawContacts } from '@/domain/petPawContacts';
 import { createCalicoMotion, calicoLook, paintCalico } from './calicoMotion';
+import { DoudouPet } from './DoudouPet';
 import { GardenPet } from './GardenPet';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
@@ -72,7 +75,8 @@ export function DesktopPetCanvasRenderer({
   const hidden = !preview && runtime.visibility !== 'visible';
   const [character] = useCharacter();
   const dog = character === 'corgi' || character === 'yellowDog';
-  const cat = character === 'calico' || character === 'ginger';
+  const doudou = character === 'doudou';
+  const cat = character === 'calico' || character === 'ginger' || doudou;
   const compact = dog || cat;
   const model = characters[character];
   const requested = reaction ?? runtime.activeIntent?.petReaction;
@@ -231,15 +235,23 @@ export function DesktopPetCanvasRenderer({
       { x: 0, y: 0, lit: '' },
       { x: 0, y: 0, lit: '' },
     ];
-    const calico = character === 'calico' ? createCalicoMotion() : null;
+    const catMotion = character === 'calico' || doudou ? createCalicoMotion() : null;
+    const catMouth = catMotion ? createCatMouth(doudou ? lipY : 124) : null;
+    let lookUp = 0,
+      attention = 0;
     let wakePointer: number | undefined;
-    const wristRest = calico ? [128, 192] : [112, 212];
-    const catPose = calico ? calicoPreset('still', 0, 0) : null;
+    const wristRest = catMotion ? [128, 192] : [112, 212];
+    const catPose = catMotion ? calicoPreset('still', 0, 0) : null;
     let catAction: PetReaction['action'] = 'auto',
       catActionAt = 0;
-    const resetCalico = () => {
-      if (!calico) return;
-      calico.reset();
+    const resetCatMotion = () => {
+      if (!catMotion) return;
+      catMotion.reset();
+      if (doudou) {
+        lookUp = attention = 0;
+        paintDoudou(attr, 0, 0, 0);
+      }
+      catMouth?.(attr, 'neutral', 0, true);
       paintCalico({ mode: 'idle', progress: 0 }, attr, 0);
     };
     const start = performance.now();
@@ -289,7 +301,7 @@ export function DesktopPetCanvasRenderer({
       suspended = document.hidden;
       if (suspended) {
         pause();
-        resetCalico();
+        resetCatMotion();
       } else request();
     };
     let entryAt = -Infinity;
@@ -380,7 +392,7 @@ export function DesktopPetCanvasRenderer({
         !happy &&
         !urgent &&
         (!!target || clicked || scrolling) &&
-        (!calico || clicked || scrolling || lastPointer.current !== wakePointer) &&
+        (!catMotion || clicked || scrolling || lastPointer.current !== wakePointer) &&
         (preview || pointerAge < 800);
       // 眼睛先切换目标，颈部稍后跟随。停键后的短暂停留不会继续触发敲击。
       if (typing) focusUntil = now + 280;
@@ -400,7 +412,7 @@ export function DesktopPetCanvasRenderer({
       lastAwake = Math.max(lastAwake, lastPointer.current);
       const quiet = now - lastAwake;
       const sleep = quiet >= 30000 && !preview;
-      const life = calico?.step({
+      const life = catMotion?.step({
         now,
         quiet,
         sleep,
@@ -408,7 +420,7 @@ export function DesktopPetCanvasRenderer({
         blocked: preview || engaged || clicked || scrolling || closing,
         still,
       });
-      // 只对花卷使用独立关键姿态。通知退出复用共享 150ms 剩余曲线，动作结束时关节缓慢归位。
+      // 两只独立造型猫共用关节和预设。通知退出复用共享 150ms 剩余曲线，动作结束时关节缓慢归位。
       if (catPose) {
         if (catAction !== pose) {
           catAction = pose;
@@ -429,13 +441,26 @@ export function DesktopPetCanvasRenderer({
       if (waking) wakePointer = lastPointer.current;
       const grooming = life?.mode === 'groom';
       const restingCat = life?.mode === 'loaf';
+      // 生活姿态不改写用户的通知映射，打断时只短暂收回头部偏移。
+      const observing = doudou && life?.mode === 'watch' && quiet < 7000;
+      if (doudou) {
+        if (observing) {
+          ({ lookUp, attention } = doudouIdle(quiet));
+        } else {
+          const release = still ? 1 : dt / 180;
+          lookUp = Math.max(0, lookUp - release);
+          attention = Math.max(0, attention - release);
+        }
+      }
       const gaze = (gazeStateRef.current = stepDesktopPetGaze(
         gazeStateRef.current,
-        still || sleep || waking || restingCat ? null : (life && calicoLook(life)) || look,
+        still || sleep || waking || restingCat || observing
+          ? null
+          : (life && calicoLook(life)) || look,
         dt
       ));
       // 视线先锁定，颈部和肩膀依次跟进，急转时不直接翻转身体。
-      const followNeck = 1 - Math.exp(-dt / 78),
+      const followNeck = 1 - Math.exp(-dt / (doudou ? 152 : 78)),
         followShoulders = 1 - Math.exp(-dt / 114);
       neckX += (gaze.x - neckX) * followNeck;
       neckY += (gaze.y - neckY) * followNeck;
@@ -447,7 +472,7 @@ export function DesktopPetCanvasRenderer({
         shoulderX *= retain;
         shoulderY *= retain;
       }
-      const waitingForWork = character !== 'calico' && !engaged && !mouse && quiet > 620;
+      const waitingForWork = !catMotion && !engaged && !mouse && quiet > 620;
       folded +=
         ((waitingForWork ? 1 : 0) - folded) * (1 - Math.exp(-dt / (waitingForWork ? 150 : 40)));
       if (folded < 0.001) folded = 0;
@@ -455,10 +480,10 @@ export function DesktopPetCanvasRenderer({
       if (closing) down *= retain;
       else
         down +=
-          (((pose === 'rest' || (sleep && !restingCat)) && !calico && !still ? 1 : 0) - down) *
+          (((pose === 'rest' || (sleep && !restingCat)) && !catMotion && !still ? 1 : 0) - down) *
           (1 - Math.exp(-dt / 155));
       nod +=
-        ((!calico && pose === 'nod' && !typing && !mouse && !still
+        ((!catMotion && pose === 'nod' && !typing && !mouse && !still
           ? (1 - Math.cos(t / 162)) / 2
           : 0) -
           nod) *
@@ -489,16 +514,19 @@ export function DesktopPetCanvasRenderer({
       const sad = pose === 'sulk';
       const cycle = still ? 0 : Math.sin(t / 115);
       for (const part of ['wag', 'cheer', 'call', 'sulk', 'pat']) show(part, pose === part);
-      move('wag', xy(cycle * 5, -cycle * 4));
+      move(
+        'wag',
+        doudou ? `translate(306 ${round(29 - cycle * 4)}) scale(-1 1)` : xy(cycle * 5, -cycle * 4)
+      );
       move('cheer', xy(0, cycle * 7));
       move('call', xy(6 * cycle, 2 * cycle));
       move('sulk', xy(0, still ? 6 : (t % 1150) / 62));
-      patAmount += ((!calico && pose === 'pat' ? 1 : 0) - patAmount) * blend;
+      patAmount += ((!catMotion && pose === 'pat' ? 1 : 0) - patAmount) * blend;
       move('pat', xy(cycle * 6, 6 + cycle * 4));
       const positive = happy;
       const joy = face === 'love' || face === 'smile';
       const waving = upbeat || calling || pose === 'wave' || (pose === 'auto' && positive);
-      waveAmount += ((!calico && waving ? 1 : 0) - waveAmount) * blend;
+      waveAmount += ((!catMotion && waving ? 1 : 0) - waveAmount) * blend;
       tailPhase += dt / (dog ? (joy ? 90 : 350) : joy ? 200 : 720);
       if (dog) {
         move('dogTongue', xy(0, still ? 0 : Math.sin(t / 116) * 2));
@@ -509,13 +537,15 @@ export function DesktopPetCanvasRenderer({
       const pulse = still ? 0 : Math.sin(t / 520);
       reach += ((mouse && !waking && !still ? 1 : 0) - reach) * blend;
       rest +=
-        ((((sleep && !restingCat) || sad || pose === 'pat' || pose === 'rest') && !calico && !still
+        ((((sleep && !restingCat) || sad || pose === 'pat' || pose === 'rest') &&
+        !catMotion &&
+        !still
           ? 1
           : 0) -
           rest) *
         blend;
       lean +=
-        ((still || calico
+        ((still || catMotion
           ? 0
           : pose === 'tilt'
             ? -10
@@ -576,12 +606,12 @@ export function DesktopPetCanvasRenderer({
         rightLift *= retain;
         rightSpread *= retain;
       } else {
-        emphasis = !calico && upbeat ? Math.abs(cycle) * entry : 0;
+        emphasis = !catMotion && upbeat ? Math.abs(cycle) * entry : 0;
         headAccent =
           catPose?.tilt ?? (sad ? -9 : calling ? cycle * 6 : upbeat ? cycle * 4 : 0) * entry;
-        bounce = !calico && pose === 'bounce' ? -Math.abs(Math.sin(t / 200)) * 15 * entry : 0;
-        rightLift = !calico && upbeat ? (50 + cycle * 14) * entry : 0;
-        rightSpread = !calico && upbeat ? (compact ? 34 : 20) * entry : 0;
+        bounce = !catMotion && pose === 'bounce' ? -Math.abs(Math.sin(t / 200)) * 15 * entry : 0;
+        rightLift = !catMotion && upbeat ? (50 + cycle * 14) * entry : 0;
+        rightSpread = !catMotion && upbeat ? (compact ? 34 : 20) * entry : 0;
       }
       const bob = still
         ? 0
@@ -602,7 +632,7 @@ export function DesktopPetCanvasRenderer({
       const bodyLook = shoulderX * (1 - down) * (compact ? 1 : 0.45);
       const bendX =
         (catPose?.shift ?? 0) -
-        (calico ? 5 : 10) * reach -
+        (catMotion ? 5 : 10) * reach -
         6 * patAmount -
         3 * waveAmount +
         shoulderX * 2 +
@@ -610,7 +640,7 @@ export function DesktopPetCanvasRenderer({
       const bendY =
         (catPose?.bodyY ?? 0) + nod * 3 + down * 5 + shoulderY * 2 + patAmount * 3 - emphasis * 6;
       const bodyAngle =
-        (calico ? -2.5 : -7) * reach -
+        (catMotion ? -2.5 : -7) * reach -
         5 * patAmount +
         waveAmount * swing * 3 +
         lean * 0.26 +
@@ -623,7 +653,7 @@ export function DesktopPetCanvasRenderer({
         0.135 * squat -
         0.39 * down -
         0.085 * nod -
-        (calico ? 0.012 : 0.045) * reach +
+        (catMotion ? 0.012 : 0.045) * reach +
         0.012 * pulse;
       move(
         'torso',
@@ -638,7 +668,7 @@ export function DesktopPetCanvasRenderer({
         const collarX = bendX + neckLength * Math.sin(rad);
         const collarY = bendY + 106 - neckLength * Math.cos(rad);
         const lift =
-          (catPose?.nod ?? 0) + bob - (calico ? 5 : 0) - down * 7 + patAmount * 9 - emphasis * 5;
+          (catPose?.nod ?? 0) + bob - (catMotion ? 5 : 0) - down * 7 + patAmount * 9 - emphasis * 5;
         move(
           'head',
           xy(collarX + neckX * 2.5, collarY + lift + neckY * 3) +
@@ -696,12 +726,17 @@ export function DesktopPetCanvasRenderer({
             xy(-earX, -earY)
         );
       }
-      move(
-        'tail',
-        `rotate(${round((still ? 0 : catPose ? catPose.tail + Math.sin(tailPhase) * 3 : pose === 'wag' ? cycle * 10 - 4 : Math.sin(tailPhase) * (dog ? 9 : 5)) - rest * 5)} 214 220)`
-      );
+      if (doudou && catPose) {
+        paintDoudou(attr, lookUp, attention, still ? 0 : catPose.tail + Math.sin(tailPhase) * 2);
+      } else
+        move(
+          'tail',
+          `rotate(${round((still ? 0 : catPose ? catPose.tail + Math.sin(tailPhase) * 3 : pose === 'wag' ? cycle * 10 - 4 : Math.sin(tailPhase) * (dog ? 9 : 5)) - rest * 5)} 214 220)`
+        );
       const blink = !still && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
-      const gesture = life ? paintCalico(life, attr, now, catPose?.fold, catPose?.bodyY) : null;
+      const gesture = life
+        ? paintCalico(life, attr, now, catPose?.fold, catPose?.bodyY, doudou ? lipY : undefined)
+        : null;
       const closed =
         sleep ||
         (waking && gesture?.closed === true) ||
@@ -710,7 +745,7 @@ export function DesktopPetCanvasRenderer({
         (blink && !waking) ||
         (face === 'smile' &&
           !(
-            calico &&
+            catMotion &&
             (pose === 'wave' || pose === 'wag' || pose === 'cheer' || pose === 'bounce')
           )) ||
         face === 'sleepy';
@@ -734,10 +769,24 @@ export function DesktopPetCanvasRenderer({
       expression('openEye', !closed, true);
       expression('closedEye', closed);
       expression('brow', face === 'worried' || face === 'curious');
-      expression('mouth', !joy && face !== 'worried' && face !== 'curious', true);
-      expression('smile', joy && !sleep);
-      expression('concern', face === 'worried' && !sleep);
-      expression('wonder', face === 'curious' && !sleep);
+      if (catMouth) {
+        const targetMouth =
+          sleep || closing || grooming
+            ? 'neutral'
+            : joy
+              ? 'smile'
+              : face === 'curious'
+                ? 'wonder'
+                : face === 'worried'
+                  ? 'concern'
+                  : 'neutral';
+        catMouth(attr, targetMouth, dt, still);
+      } else {
+        expression('mouth', !joy && face !== 'worried' && face !== 'curious', true);
+        expression('smile', joy && !sleep);
+        expression('concern', face === 'worried' && !sleep);
+        expression('wonder', face === 'curious' && !sleep);
+      }
       expression('blush', face === 'love' && !sleep);
       move('brow', xy(0, face === 'curious' ? -3 : 1));
       const mark = sleep
@@ -846,10 +895,8 @@ export function DesktopPetCanvasRenderer({
         const rad = (bodyAngle * Math.PI) / 180;
         // 肩根固定在胸廓外侧。触鼠向外送肘，肩点随胸廓转动，不随腕部抬高。
         const ax =
-            (calico
-              ? l
-                ? -33 - 13 * reach
-                : 43 + 5 * reach
+            (catMotion
+              ? (l ? -33 - 13 * reach : 43 + 5 * reach) + (doudou ? (l ? 2 : -2) * (1 - reach) : 0)
               : l
                 ? compact
                   ? -39 - 6 * reach
@@ -858,8 +905,8 @@ export function DesktopPetCanvasRenderer({
                   ? 39
                   : 51) * scaleX,
           ay =
-            (calico
-              ? -69 + (l ? 3 * reach : 0)
+            (catMotion
+              ? -69 + (doudou ? 8 * (1 - reach) : 0) + (l ? 3 * reach : 0)
               : compact
                 ? -79 + (l ? 15 * reach : 0)
                 : l
@@ -938,7 +985,7 @@ export function DesktopPetCanvasRenderer({
       if (rootRef.current && rootRef.current.dataset.behaviorLifecycle !== lifecycle)
         rootRef.current.dataset.behaviorLifecycle = lifecycle;
       // 繁忙动画跟随屏幕刷新，稳定后让出帧；输入可立即取消等待。
-      const resting = !preview && !engaged && !waking && !grooming && quiet > 1800;
+      const resting = !preview && !engaged && !waking && !grooming && !observing && quiet > 1800;
       const delay = resting ? (sleep && quiet > 31200 ? 120 : 60) : 0;
       if (delay) wait = window.setTimeout(request, delay);
       else request();
@@ -950,7 +997,7 @@ export function DesktopPetCanvasRenderer({
       document.removeEventListener('visibilitychange', visibility);
       wake.current = () => {};
       pause();
-      resetCalico();
+      resetCatMotion();
     };
   }, [still, preview, coat, character, hidden]);
 
@@ -1025,6 +1072,8 @@ export function DesktopPetCanvasRenderer({
             <Puppy breed={character} body={body} />
           ) : character === 'panda' ? (
             <RedPanda coat={coat} body={body} />
+          ) : doudou ? (
+            <DoudouPet body={body} />
           ) : (
             <GardenPet breed={character} body={body} />
           )}

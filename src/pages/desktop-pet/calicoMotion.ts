@@ -87,7 +87,8 @@ export function paintCalico(
   attr: SetPart,
   now: number,
   presetFold = 0,
-  bodyY = 0
+  bodyY = 0,
+  tongueAnchor?: number
 ) {
   const move = (part: string, value: string) => attr(part, 'transform', value);
   const show = (part: string, visible: boolean) => {
@@ -103,7 +104,12 @@ export function paintCalico(
     smoothStep((p - a) / 0.065) * smoothStep((b - p) / 0.085);
   const lick = groom ? stroke(0.26, 0.4) + stroke(0.43, 0.56) + stroke(0.625, 0.785) : 0;
   show('tongue', lick > 0.01);
-  if (lick) move('tongue', `translate(0 ${125 + lick * 2}) scale(1 ${lick}) translate(0 -125)`);
+  if (lick) {
+    // 花卷的嘴垫遮住舌根；豆豆则由唇线裁剪，伸缩中心固定在唇峰。
+    const origin = tongueAnchor ?? 125;
+    const y = tongueAnchor ?? 125 + lick * 2;
+    move('tongue', `translate(0 ${y}) scale(1 ${lick}) translate(0 ${-origin})`);
+  }
 
   // 胸毛自下巴后方展开，渐变上缘融入原本的胸口。只在前爪内侧勾出压毛线。
   show('loaf', weight > 0);

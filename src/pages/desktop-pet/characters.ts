@@ -7,6 +7,7 @@ export const characters = {
   yellowDog: { kind: 'animal' },
   calico: { kind: 'animal' },
   ginger: { kind: 'animal' },
+  doudou: { kind: 'animal' },
 } as const satisfies Record<string, PetMotionMap>;
 export type Character = keyof typeof characters;
 const key = 'cc-notice.pet.character';

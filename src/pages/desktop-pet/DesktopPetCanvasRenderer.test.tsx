@@ -682,7 +682,7 @@ test('a stationary pointer keeps gaze after paws return, until sleep', () => {
   }
 });
 
-test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger'])(
+test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger', 'doudou'])(
   '%s foreshortens far eye and projects muzzle on either side',
   (id) => {
     vi.useFakeTimers({
@@ -1197,5 +1197,229 @@ test('expiry, hiding and reduced motion clear pending replacements', () => {
   } finally {
     unmount();
     vi.useRealTimers();
+  }
+});
+
+test.each(['pointer', 'typing', 'notice', 'reduced', 'switch', 'sleep', 'preview'])(
+  '豆豆仰望时 %s 接管后不残留歪头或吐舌',
+  (kind) => {
+    const key = 'cc-notice.pet.character',
+      old = localStorage.getItem(key);
+    localStorage.setItem(key, 'doudou');
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    const state = createDesktopPetRuntime();
+    const { container, unmount, rerender } = render(
+      <DesktopPetCanvasRenderer runtime={state} preview={kind === 'preview'} />
+    );
+    const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+    const emit = (payload: object) => listenMock.mock.calls[0][1]({ payload });
+    try {
+      vi.advanceTimersByTime(5500);
+      if (kind !== 'preview') {
+        expect(part('lookUp')).toHaveAttribute('transform', expect.stringContaining('rotate(16'));
+        expect(part('peek')).toHaveAttribute('opacity', '1');
+      }
+      switch (kind) {
+        case 'pointer':
+          emit({ type: 'pointer-target', normalizedX: -0.75, normalizedY: 0.25 });
+          break;
+        case 'typing':
+          emit({ type: 'keyboard-activity', active: true, intensity: 1 });
+          break;
+        case 'notice':
+          rerender(<DesktopPetCanvasRenderer runtime={{ ...state, phase: 'done' }} />);
+          break;
+        case 'reduced':
+          rerender(<DesktopPetCanvasRenderer runtime={state} reducedMotion />);
+          break;
+        case 'switch':
+          for (const id of ['calico', 'doudou'])
+            act(() => {
+              localStorage.setItem(key, id);
+              window.dispatchEvent(new Event('pet-character'));
+            });
+          break;
+        case 'sleep':
+          vi.advanceTimersByTime(25500);
+          expect(part('closedEye')).toHaveAttribute('opacity', '1');
+          expect(part('loaf')).toHaveAttribute('visibility', 'visible');
+          emit({ type: 'pointer-target', normalizedX: 0, normalizedY: 0 });
+          break;
+      }
+      vi.advanceTimersByTime(720);
+      expect(part('peek')).toHaveAttribute('opacity', '0');
+      expect(part('lookUp')).toHaveAttribute('transform', '');
+      if (kind === 'pointer')
+        expect(
+          Number(
+            part('left')
+              .getAttribute('transform')!
+              .match(/-?[\d.]+/)![0]
+          ) + 112
+        ).toBeCloseTo(30, 0);
+      if (kind === 'notice')
+        for (const p of ['pad', 'padR', 'smile', 'openEye'])
+          expect(part(p)).toHaveAttribute('opacity', '1');
+      if (kind === 'sleep') expect(part('loaf')).toHaveAttribute('visibility', 'hidden');
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
+  }
+);
+
+test.each(['groom', 'smile'] as const)('豆豆 %s 时保持 W 形上唇，舌根不脱离嘴缝', (kind) => {
+  const key = 'cc-notice.pet.character',
+    old = localStorage.getItem(key);
+  localStorage.setItem(key, 'doudou');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  listenMock.mockReset().mockResolvedValue(vi.fn());
+  const state = createDesktopPetRuntime();
+  const scene = (done = false) => (
+    <DesktopPetCanvasRenderer runtime={done ? { ...state, phase: 'done' } : state} />
+  );
+  const { container, rerender, unmount } = render(scene());
+  const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+  try {
+    vi.advanceTimersByTime(1000);
+    const lips = part('mouth').innerHTML;
+    if (kind === 'groom') {
+      vi.advanceTimersByTime(7200);
+      let strokes = 0,
+        visible = false;
+      for (let i = 0; i < 410; i++) {
+        vi.advanceTimersByTime(16);
+        const tongue = part('tongue');
+        const active = tongue.getAttribute('opacity') === '1';
+        if (active) {
+          if (!visible) strokes++;
+          expect(tongue.getAttribute('transform')).toMatch(/^translate\(0 118\) scale/);
+          expect(tongue.parentElement!.getAttribute('clip-path')).toMatch(/^url/);
+          expect(
+            tongue.compareDocumentPosition(part('mouth')) & Node.DOCUMENT_POSITION_FOLLOWING
+          ).toBeTruthy();
+          expect(part('mouth').innerHTML).toBe(lips);
+        }
+        visible = active;
+      }
+      expect(strokes).toBe(3);
+    } else {
+      rerender(scene(true));
+      vi.advanceTimersByTime(64);
+      expect(part('mouth')).toHaveAttribute('opacity', '1');
+      expect(part('mouth').innerHTML).toBe(lips);
+      const amount = () => Number(part('smile').getAttribute('opacity'));
+      expect(amount()).toBeGreaterThan(0);
+      expect(amount()).toBeLessThan(1);
+      const opening = part('smile').getAttribute('transform');
+      vi.advanceTimersByTime(240);
+      expect(amount()).toBe(1);
+      expect(part('smile').getAttribute('transform')).not.toBe(opening);
+      rerender(scene());
+      vi.advanceTimersByTime(64);
+      expect(amount()).toBeGreaterThan(0);
+      expect(amount()).toBeLessThan(1);
+      vi.advanceTimersByTime(320);
+      expect(amount()).toBe(0);
+      expect(part('mouth').innerHTML).toBe(lips);
+    }
+  } finally {
+    unmount();
+    vi.useRealTimers();
+    if (old === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, old);
+  }
+});
+
+test.each([
+  ['wave', 'smile'],
+  ['wag', 'smile'],
+  ['cheer', 'smile'],
+  ['bounce', 'smile'],
+  ['pat', 'smile'],
+  ['call', 'wonder'],
+  ['tilt', 'wonder'],
+  ['sulk', 'concern'],
+] as const)('花卷 %s 的 %s 从当前唇形连续开合，打断不闪回', (action, partName) => {
+  const key = 'cc-notice.pet.character',
+    old = localStorage.getItem(key);
+  localStorage.setItem(key, 'calico');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  const state = createDesktopPetRuntime();
+  const scene = (active: boolean, reducedMotion = false) => (
+    <DesktopPetCanvasRenderer
+      runtime={state}
+      preview
+      reducedMotion={reducedMotion}
+      reaction={{ action: active ? action : 'still', expression: 'auto' }}
+    />
+  );
+  const { container, rerender, unmount } = render(scene(false));
+  const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+  const opacity = () => Number(part(partName).getAttribute('opacity'));
+  try {
+    vi.advanceTimersByTime(480);
+    expect(opacity()).toBe(0);
+    rerender(scene(true));
+    vi.advanceTimersByTime(64);
+    expect(opacity()).toBeGreaterThan(0);
+    expect(opacity()).toBeLessThan(1);
+    if (partName !== 'concern') {
+      expect(part('mouth')).toHaveAttribute('opacity', '1');
+      expect(part(partName).getAttribute('transform')).toMatch(/^translate\(0 124\) scale\(1 0\./);
+      expect(
+        part(partName).compareDocumentPosition(part('mouth')) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+    const half = opacity();
+    rerender(scene(false));
+    vi.advanceTimersByTime(16);
+    expect(opacity()).toBeLessThan(half);
+    expect(opacity()).toBeGreaterThan(0);
+    rerender(scene(true));
+    vi.advanceTimersByTime(260);
+    expect(opacity()).toBe(1);
+    rerender(scene(false));
+    vi.advanceTimersByTime(64);
+    expect(opacity()).toBeGreaterThan(0);
+    expect(opacity()).toBeLessThan(1);
+    vi.advanceTimersByTime(260);
+    expect(opacity()).toBe(0);
+    expect(part('mouth')).toHaveAttribute('opacity', '1');
+    rerender(scene(true, true));
+    vi.advanceTimersByTime(32);
+    expect(opacity()).toBe(1);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+    if (old === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, old);
   }
 });
