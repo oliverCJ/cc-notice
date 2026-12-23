@@ -143,6 +143,8 @@ export const pet = {
     doudou: '银渐层',
   },
   coat: {
+    orangeWhite: '橘白',
+    orangeTabby: '全橘',
     maple: '枫糖',
     blueberry: '蓝莓',
     matcha: '抹茶',

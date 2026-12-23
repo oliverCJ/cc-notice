@@ -88,7 +88,8 @@ export function paintCalico(
   now: number,
   presetFold = 0,
   bodyY = 0,
-  tongueAnchor?: number
+  tongueAnchor?: number,
+  loafSpread = 0.28
 ) {
   const move = (part: string, value: string) => attr(part, 'transform', value);
   const show = (part: string, visible: boolean) => {
@@ -143,7 +144,7 @@ export function paintCalico(
   move(
     'seated',
     fold
-      ? `translate(160 225) scale(${1 + weight * 0.28} ${1 - weight * 0.26}) translate(-160 -225)`
+      ? `translate(160 225) scale(${1 + weight * loafSpread} ${1 - weight * 0.26}) translate(-160 -225)`
       : ''
   );
   const curl = smoothStep(fold * 1.15);

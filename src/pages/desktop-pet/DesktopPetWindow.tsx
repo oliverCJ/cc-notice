@@ -2,7 +2,7 @@ import { useI18n } from '@/i18n';
 import { characters, useCharacter, type Character } from './characters';
 import { isTauri } from '@tauri-apps/api/core';
 import { Menu } from '@tauri-apps/api/menu';
-import { coats, type Coat } from './RedPanda';
+import { useCoat, coatOptions } from './petCoat';
 import { useEffect, useState } from 'react';
 import { EyeOff, RotateCcw, Settings, X } from 'lucide-react';
 
@@ -10,7 +10,7 @@ import type { InstalledMascotPackage } from '@/api/mascotPluginApi';
 import type { MascotPluginHostStatus } from '@/api/desktopPetApi';
 import type { DesktopPetRuntimeState } from '@/domain/desktopPet';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
-import { CoatPicker, useCoat } from './PetAppearance';
+import { CoatPicker } from './PetAppearance';
 import { DesktopPetProtocolTestRenderer } from './DesktopPetProtocolTestRenderer';
 
 export type DesktopPetWindowCommand =
@@ -40,8 +40,9 @@ export function DesktopPetWindow({
   const t = useI18n();
   const [panelOpen, setPanelOpen] = useState(false);
 
-  const [coat, select] = useCoat();
   const [character, choose] = useCharacter();
+  const [coat, select] = useCoat(character);
+  const colors = coatOptions(character);
   const builtin = rendererMode === 'canvas-procedural';
   async function popup() {
     const menu = await Menu.new({
@@ -55,9 +56,9 @@ export function DesktopPetWindow({
           })),
         },
         {
-          enabled: character === 'panda',
+          enabled: colors.length > 0,
           text: t('pet.changeCoat'),
-          items: (Object.keys(coats) as Coat[]).map((id) => ({
+          items: colors.map((id) => ({
             text: t('pet.coat.' + id),
             checked: id === coat,
             action: () => select(id),
@@ -146,7 +147,9 @@ export function DesktopPetWindow({
           </header>
           {builtin ? (
             <div className="p-1.5">
-              <CoatPicker coat={coat} select={select} />
+              {colors.length > 0 && (
+                <CoatPicker character={character} coat={coat} select={select} />
+              )}
             </div>
           ) : (
             <div className="space-y-2 px-2.5 py-2 text-[11px]">

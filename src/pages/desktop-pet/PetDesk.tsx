@@ -6,9 +6,11 @@ export function PetDesk({
   deep,
   paint,
   armStroke,
+  armPaint,
   armId,
 }: {
   armStroke?: string;
+  armPaint?: [string, string];
   armId?: string;
   mint: string;
   deep: string;
@@ -85,9 +87,22 @@ export function PetDesk({
           </g>
         </g>
       </g>
-      <g fill={paint('sleeve')} stroke={armStroke} strokeWidth={armStroke ? 1.5 : 2.4}>
-        <path id={armId} data-part="leftArm" d="M83 180 Q82 247 118 235 Q138 231 118 180Z" />
-        <path data-part="arm" d="M185 180 Q182 244 218 235 Q238 231 221 180Z" />
+      <g
+        fill={armPaint ? undefined : paint('sleeve')}
+        stroke={armStroke}
+        strokeWidth={armStroke ? 1.5 : 2.4}
+      >
+        <path
+          fill={armPaint?.[0]}
+          id={armId}
+          data-part="leftArm"
+          d="M83 180 Q82 247 118 235 Q138 231 118 180Z"
+        />
+        <path
+          fill={armPaint?.[1]}
+          data-part="arm"
+          d="M185 180 Q182 244 218 235 Q238 231 221 180Z"
+        />
       </g>
       <g data-part="tapL" opacity="0" strokeWidth="3.5" stroke="#fff1a8">
         <path d="M59 215 l-8 -7 M63 205 l-2 -9" />

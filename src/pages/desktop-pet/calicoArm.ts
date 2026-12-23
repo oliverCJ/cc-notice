@@ -14,7 +14,8 @@ export function calicoArm(
   py: number,
   gesture: CalicoGesture,
   pat = 0,
-  reach = 0
+  reach = 0,
+  groomWristY = 166
 ) {
   const { fold, lick } = gesture;
   const sign = left ? -1 : 1,
@@ -30,7 +31,7 @@ export function calicoArm(
   py = shift(py, 210, tuck) + 7 * Math.sin(Math.PI * tuck);
   // 清洁时先向外收肘，再把手背送向嘴边。舌尖接触时腕部只跟进一点。
   px = shift(px, 143, raise) - 19 * Math.sin(Math.PI * raise);
-  py = shift(py, 166 - lick * 2, raise) - 6 * Math.sin(Math.PI * raise);
+  py = shift(py, groomWristY - lick * 2, raise) - 6 * Math.sin(Math.PI * raise);
   const a = px - sx,
     b = py - sy;
   const high = smoothStep((36 - b) / 58) * (1 - raise) * (1 - tuck);
@@ -96,6 +97,8 @@ export function calicoArm(
     path,
     px,
     py,
+    wristX: a,
+    wristY: b,
     root: `translate(${point(sx, sy)})`,
     paw: `translate(${point(px - (left ? 112 : 212), py - 222)})`,
     rotation: `rotate(${round((roll * 180) / Math.PI)})`,

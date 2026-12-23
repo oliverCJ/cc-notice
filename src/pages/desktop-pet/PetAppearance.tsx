@@ -2,36 +2,25 @@ import { useI18n } from '@/i18n';
 import { characters, useCharacter, type Character } from './characters';
 import { interactionKey, readInteraction, type PetReaction } from '@/domain/petReaction';
 import { ReactionFields } from './PetReactionFields';
-import { useEffect, useState } from 'react';
-import { coats, coatKey, savedCoat, type Coat } from './RedPanda';
+import { useState } from 'react';
+import { coats } from './RedPanda';
+import { coatOptions, isGingerCoat, useCoat, type PetCoat } from './petCoat';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
 import { createDesktopPetRuntime } from '@/domain/desktopPet';
 
-// 同源窗口共享外观，预览不连接输入服务或改动真实会话。
-export function useCoat() {
-  const [coat, setCoat] = useState(savedCoat);
-  useEffect(() => {
-    const update = (event: StorageEvent) => {
-      if (event.key === coatKey) setCoat(savedCoat());
-    };
-    window.addEventListener('storage', update);
-    return () => window.removeEventListener('storage', update);
-  }, []);
-  function select(value: Coat) {
-    setCoat(value);
-    try {
-      localStorage.setItem(coatKey, value);
-    } catch {
-      console.warn('Could not save pet appearance');
-    }
-  }
-  return [coat, select] as const;
-}
-export function CoatPicker({ coat, select }: { coat: Coat; select: (value: Coat) => void }) {
+export function CoatPicker({
+  character,
+  coat,
+  select,
+}: {
+  character: Character;
+  coat: PetCoat;
+  select: (value: PetCoat) => void;
+}) {
   const t = useI18n();
   return (
     <div className="flex flex-wrap gap-1" aria-label={t('pet.colors')}>
-      {(Object.keys(coats) as Coat[]).map((value) => (
+      {coatOptions(character).map((value) => (
         <button
           key={value}
           type="button"
@@ -39,7 +28,16 @@ export function CoatPicker({ coat, select }: { coat: Coat; select: (value: Coat)
           className="flex items-center gap-1 rounded-full border border-transparent px-1.5 py-1 text-[11px] hover:bg-slate-400/20 aria-pressed:border-current"
           onClick={() => select(value)}
         >
-          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: coats[value][1] }} />
+          <span
+            className="h-2 w-2 rounded-full"
+            style={{
+              background: isGingerCoat(value)
+                ? value === 'orangeWhite'
+                  ? 'linear-gradient(135deg,#eb9949 50%,#fff5dc 50%)'
+                  : '#e48d38'
+                : coats[value][1],
+            }}
+          />
           {t('pet.coat.' + value)}
         </button>
       ))}
@@ -49,8 +47,8 @@ export function CoatPicker({ coat, select }: { coat: Coat; select: (value: Coat)
 const idle = createDesktopPetRuntime();
 export function PetAppearance() {
   const t = useI18n();
-  const [coat, select] = useCoat();
   const [character, choose] = useCharacter();
+  const [coat, select] = useCoat(character);
   const [touch, setTouch] = useState(() => {
     const v = readInteraction();
     return v.action === 'auto'
@@ -111,7 +109,9 @@ export function PetAppearance() {
             </button>
           ))}
         </div>
-        {character === 'panda' && <CoatPicker coat={coat} select={select} />}
+        {coatOptions(character).length > 0 && (
+          <CoatPicker character={character} coat={coat} select={select} />
+        )}
         <div className="space-y-1.5 rounded-xl bg-background/80 p-3 text-foreground">
           <h4 className="text-sm font-semibold">{t('pet.preview')}</h4>
           <ReactionFields value={touch} change={change} />

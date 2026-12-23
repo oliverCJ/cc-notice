@@ -14,7 +14,7 @@ import {
 } from '@/domain/petReaction';
 import { createDesktopPetRuntime } from '@/domain/desktopPet';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
-import { savedCoat } from './RedPanda';
+import { useCoat } from './petCoat';
 
 const idle = createDesktopPetRuntime();
 const field =
@@ -90,6 +90,8 @@ export function PetOutputFields({
   change: (next: PetReaction) => void;
 }) {
   const t = useI18n();
+  const [character] = useCharacter();
+  const [coat] = useCoat(character);
   const phase = phaseForEvent(internalEvent);
   return (
     <section className="col-span-full grid items-center gap-4 rounded-2xl border bg-muted/30 p-4 sm:grid-cols-[160px_1fr]">
@@ -102,7 +104,7 @@ export function PetOutputFields({
               ? { text: value.bubbleText.trim(), expiresAt: '' }
               : null,
           }}
-          coat={savedCoat()}
+          coat={coat}
           preview
           reaction={effectiveReaction(value, phase)}
         />

@@ -151,6 +151,8 @@ export const pet = {
     doudou: 'Silver shaded',
   },
   coat: {
+    orangeWhite: 'Orange & white',
+    orangeTabby: 'Orange tabby',
     maple: 'Maple',
     blueberry: 'Blueberry',
     matcha: 'Matcha',

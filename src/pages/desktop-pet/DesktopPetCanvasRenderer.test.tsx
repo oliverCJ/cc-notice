@@ -861,50 +861,51 @@ test.each([
   }
 });
 
-test.each(['wave', 'wag', 'cheer', 'bounce'] as const)(
-  '花卷 %s 睁眼微笑，仍可自然眨眼',
-  (action) => {
-    const key = 'cc-notice.pet.character',
-      old = localStorage.getItem(key);
-    localStorage.setItem(key, 'calico');
-    vi.useFakeTimers({
-      toFake: [
-        'performance',
-        'requestAnimationFrame',
-        'cancelAnimationFrame',
-        'setTimeout',
-        'clearTimeout',
-      ],
-    });
-    const { container, unmount } = render(
-      <DesktopPetCanvasRenderer
-        preview
-        runtime={createDesktopPetRuntime()}
-        reaction={{ action, expression: 'auto' }}
-      />
+test.each(
+  (['calico', 'ginger'] as const).flatMap((id) =>
+    (['wave', 'wag', 'cheer', 'bounce'] as const).map((action) => ({ id, action }))
+  )
+)('$id $action 睁眼微笑，仍可自然眨眼', ({ id, action }) => {
+  const key = 'cc-notice.pet.character',
+    old = localStorage.getItem(key);
+  localStorage.setItem(key, id);
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  const { container, unmount } = render(
+    <DesktopPetCanvasRenderer
+      preview
+      runtime={createDesktopPetRuntime()}
+      reaction={{ action, expression: 'auto' }}
+    />
+  );
+  const eyes = (open: boolean) => {
+    const visible = container.querySelectorAll(
+      `[data-part=${open ? 'openEye' : 'closedEye'}][opacity="1"]`
     );
-    const eyes = (open: boolean) => {
-      const visible = container.querySelectorAll(
-        `[data-part=${open ? 'openEye' : 'closedEye'}][opacity="1"]`
-      );
-      expect(visible).toHaveLength(2);
-      expect(container.querySelector('[data-part=smile]')).toHaveAttribute('opacity', '1');
-    };
-    try {
-      vi.advanceTimersByTime(500);
-      eyes(true);
-      vi.advanceTimersByTime(4340);
-      eyes(false);
-      vi.advanceTimersByTime(250);
-      eyes(true);
-    } finally {
-      unmount();
-      vi.useRealTimers();
-      if (old === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, old);
-    }
+    expect(visible).toHaveLength(2);
+    expect(container.querySelector('[data-part=smile]')).toHaveAttribute('opacity', '1');
+  };
+  try {
+    vi.advanceTimersByTime(500);
+    eyes(true);
+    vi.advanceTimersByTime(4340);
+    eyes(false);
+    vi.advanceTimersByTime(250);
+    eyes(true);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+    if (old === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, old);
   }
-);
+});
 
 test('花卷动作预览：呼叫露掌，起跳时后爪先撑地再离开，结束后收回', () => {
   const key = 'cc-notice.pet.character',
@@ -1423,3 +1424,159 @@ test.each([
     else localStorage.setItem(key, old);
   }
 });
+
+test.each(['orangeWhite', 'orangeTabby'] as const)(
+  '年糕 %s 揣爪、睡醒和通知接管不残留胸毛与掌心',
+  (coat) => {
+    const key = 'cc-notice.pet.character',
+      old = localStorage.getItem(key);
+    localStorage.setItem(key, 'ginger');
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    const state = createDesktopPetRuntime();
+    const scene = (action?: 'rest' | 'pat' | 'cheer' | 'call' | 'bounce', still = false) => (
+      <DesktopPetCanvasRenderer
+        runtime={state}
+        coat={coat}
+        reducedMotion={still}
+        reaction={action ? { action, expression: 'auto' } : undefined}
+      />
+    );
+    const { container, rerender, unmount } = render(scene());
+    const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    try {
+      advance(31100);
+      expect(part('closedEye')).toHaveAttribute('opacity', '1');
+      expect(part('toesL')).toHaveAttribute('opacity', '0');
+      expect(part('loaf')).toHaveAttribute('visibility', 'visible');
+      const width = Number(
+        part('seated')
+          .getAttribute('transform')!
+          .match(/scale\(([\d.]+)/)![1]
+      );
+      expect(width).toBeGreaterThan(1);
+      expect(width).toBeLessThanOrEqual(1.17);
+      expect(
+        Number(
+          part('gingerTip')
+            .getAttribute('transform')!
+            .match(/-?[\d.]+/)![0]
+        )
+      ).toBeGreaterThan(0);
+      listenMock.mock.calls[0][1]({
+        payload: { type: 'pointer-target', normalizedX: 0.2, normalizedY: 0.1 },
+      });
+      advance(120);
+      expect(part('loaf')).toHaveAttribute('visibility', 'visible');
+      advance(700);
+      expect(part('loaf')).toHaveAttribute('visibility', 'hidden');
+      expect(part('openEye')).toHaveAttribute('opacity', '1');
+      rerender(scene('rest'));
+      advance(1500);
+      expect(part('loaf')).toHaveAttribute('visibility', 'visible');
+      expect(part('toesR')).toHaveAttribute('opacity', '0');
+      expect(part('torso').getAttribute('transform')).not.toMatch(/scale\([^ ]+ 0\.6/);
+      rerender(scene('cheer'));
+      advance(700);
+      expect(part('loaf')).toHaveAttribute('visibility', 'hidden');
+      for (const p of ['openEye', 'pad', 'padR']) expect(part(p)).toHaveAttribute('opacity', '1');
+      // 两侧白袜由肩指向腕，翻掌时渐变方向也必须翻转。
+      for (const name of ['sleeveL', 'sleeveR'])
+        expect(Number(part(name)?.getAttribute('y2'))).toBeLessThan(0);
+      rerender(scene('call'));
+      advance(700);
+      expect(part('padR')).toHaveAttribute('opacity', '0');
+      expect(part('wonder')).toHaveAttribute('opacity', '1');
+      rerender(scene('pat'));
+      advance(780);
+      expect(part('pawInFront')).toHaveAttribute('display', 'inline');
+      expect(part('closedEye')).toHaveAttribute('opacity', '1');
+      rerender(scene('bounce'));
+      advance(530);
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'visible');
+      expect(part('pawInFront')).toHaveAttribute('display', 'none');
+      rerender(scene('rest', true));
+      advance(600);
+      expect(part('loaf')).toHaveAttribute('visibility', 'hidden');
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
+  }
+);
+
+test.each(['calico', 'doudou', 'ginger'] as const)(
+  '%s 庆祝时双后爪连续两轮踩稳键盘后沿，回正后藏起',
+  (id) => {
+    const key = 'cc-notice.pet.character',
+      old = localStorage.getItem(key);
+    localStorage.setItem(key, id);
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const state = createDesktopPetRuntime();
+    const scene = (action: 'cheer' | 'still', reduced = false) => (
+      <DesktopPetCanvasRenderer
+        preview
+        runtime={state}
+        reaction={{ action, expression: 'auto' }}
+        reducedMotion={reduced}
+      />
+    );
+    const { container, rerender, unmount } = render(scene('cheer'));
+    const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+    const paws = container.querySelectorAll('[data-part=hindPaw]');
+    try {
+      expect(paws).toHaveLength(2);
+      let highest = 0;
+      let peaks = 0,
+        raised = false;
+      for (let frame = 0; frame < 132; frame++) {
+        vi.advanceTimersByTime(16);
+        const y = Number(
+          part('torso')
+            .getAttribute('transform')!
+            .match(/-?[\d.]+/g)![1]
+        );
+        highest = Math.min(highest, y);
+        if (y < -5) {
+          if (!raised) peaks++;
+          expect(part('hindLegs')).toHaveAttribute('visibility', 'visible');
+          expect(part('jumpShadow')).toHaveAttribute('opacity', '0');
+          for (const paw of paws) expect(paw).toHaveAttribute('transform', 'translate(122 217)');
+        }
+        raised = y < -5;
+      }
+      expect(peaks).toBe(2);
+      // 花卷腹缘 y=229，比键盘上沿低 4，留出描边后仍需露出趾尖。
+      if (id === 'calico') expect(229 + highest).toBeLessThanOrEqual(221);
+      vi.advanceTimersByTime(352);
+      rerender(scene('still'));
+      vi.advanceTimersByTime(16);
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'visible');
+      vi.advanceTimersByTime(600);
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
+      rerender(scene('cheer', true));
+      vi.advanceTimersByTime(600);
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
+  }
+);

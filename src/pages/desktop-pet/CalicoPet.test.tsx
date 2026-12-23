@@ -51,10 +51,11 @@ test('花卷预览和桌面同屏时各自使用独立的渐变、裁切和动�
     ])
       expect(svg.querySelectorAll(`[data-part=${part}]`)).toHaveLength(1);
   }
-  expect(ginger.querySelector('[data-part=loaf]')).toBeNull();
-  expect(ginger.querySelector('[data-part=tail] [clip-path] path')).toHaveAttribute(
-    'fill',
-    '#bf5822'
+  expect(ginger.querySelector('[data-part=loaf]')).toHaveAttribute('visibility', 'hidden');
+  const rings = ginger.querySelector('[data-part=tail] use[stroke-dasharray]')!;
+  expect(rings).toHaveAttribute('stroke', '#bf5822');
+  expect(rings.getAttribute('href')).toBe(
+    ginger.querySelector('[data-part=tail] use')!.getAttribute('href')
   );
 });
 
