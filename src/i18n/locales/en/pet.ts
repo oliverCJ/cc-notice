@@ -141,6 +141,7 @@ export const pet = {
     calico: 'Huajuan',
     ginger: 'Niangao',
     doudou: 'Doudou',
+    dengpao: 'Dengpao',
   },
   species: {
     panda: 'Red panda',
@@ -149,8 +150,11 @@ export const pet = {
     calico: 'Calico tabby',
     ginger: 'Ginger cat',
     doudou: 'Silver shaded',
+    dengpao: 'Ragdoll',
   },
   coat: {
+    lynx: 'Lynx',
+    bicolor: 'Bicolor',
     orangeWhite: 'Orange & white',
     orangeTabby: 'Orange tabby',
     maple: 'Maple',

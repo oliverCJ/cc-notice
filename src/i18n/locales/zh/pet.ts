@@ -133,6 +133,7 @@ export const pet = {
     calico: '花卷',
     ginger: '年糕',
     doudou: '豆豆',
+    dengpao: '灯泡',
   },
   species: {
     panda: '小熊猫',
@@ -141,8 +142,11 @@ export const pet = {
     calico: '三花彩狸',
     ginger: '橘猫',
     doudou: '银渐层',
+    dengpao: '布偶',
   },
   coat: {
+    lynx: '山猫纹',
+    bicolor: '双色',
     orangeWhite: '橘白',
     orangeTabby: '全橘',
     maple: '枫糖',

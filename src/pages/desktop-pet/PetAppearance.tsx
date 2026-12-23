@@ -1,13 +1,22 @@
 import { useI18n } from '@/i18n';
-import { characters, useCharacter, type Character } from './characters';
+import { availableCharacters, useCharacter, type Character } from './characters';
 import { interactionKey, readInteraction, type PetReaction } from '@/domain/petReaction';
 import { ReactionFields } from './PetReactionFields';
 import { useState } from 'react';
 import { coats } from './RedPanda';
-import { coatOptions, isGingerCoat, useCoat, type PetCoat } from './petCoat';
+import { coatOptions, isGingerCoat, isDengpaoCoat, useCoat, type PetCoat } from './petCoat';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
 import { createDesktopPetRuntime } from '@/domain/desktopPet';
 
+function swatch(value: PetCoat) {
+  if (isDengpaoCoat(value))
+    return value === 'lynx'
+      ? 'linear-gradient(135deg,#725849 50%,#dfc9ad 50%)'
+      : 'linear-gradient(135deg,#453b43 50%,#fffaf1 50%)';
+  if (isGingerCoat(value))
+    return value === 'orangeWhite' ? 'linear-gradient(135deg,#eb9949 50%,#fff5dc 50%)' : '#e48d38';
+  return coats[value][1];
+}
 export function CoatPicker({
   character,
   coat,
@@ -31,11 +40,7 @@ export function CoatPicker({
           <span
             className="h-2 w-2 rounded-full"
             style={{
-              background: isGingerCoat(value)
-                ? value === 'orangeWhite'
-                  ? 'linear-gradient(135deg,#eb9949 50%,#fff5dc 50%)'
-                  : '#e48d38'
-                : coats[value][1],
+              background: swatch(value),
             }}
           />
           {t('pet.coat.' + value)}
@@ -97,7 +102,7 @@ export function PetAppearance() {
           </button>
         </div>
         <div className="flex flex-wrap gap-2" aria-label={t('pet.choose')}>
-          {(Object.keys(characters) as Character[]).map((id) => (
+          {availableCharacters.map((id) => (
             <button
               type="button"
               key={id}

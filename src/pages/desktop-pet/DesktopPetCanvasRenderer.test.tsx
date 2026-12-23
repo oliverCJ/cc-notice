@@ -5,6 +5,7 @@ const listenMock = vi.hoisted(() => vi.fn());
 vi.mock('@tauri-apps/api/event', () => ({ listen: listenMock }));
 
 import { createDesktopPetRuntime, reduceDesktopPetRuntime } from '@/domain/desktopPet';
+import * as selection from './characters';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
 
 function runtime() {
@@ -610,10 +611,9 @@ test('corgi keeps the chin over the collar while reaching and after returning it
       'clearTimeout',
     ],
   });
-  const key = 'cc-notice.pet.character';
-  const previous = localStorage.getItem(key);
+  // 绕过选择入口，继续覆盖暂时隐藏的犬类模型。
+  const choice = vi.spyOn(selection, 'useCharacter').mockReturnValue(['corgi', vi.fn()]);
   try {
-    localStorage.setItem(key, 'corgi');
     listenMock.mockReset().mockResolvedValue(vi.fn());
     const { container, unmount } = render(
       <DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} />
@@ -645,8 +645,7 @@ test('corgi keeps the chin over the collar while reaching and after returning it
     }
     unmount();
   } finally {
-    if (previous === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, previous);
+    choice.mockRestore();
     vi.useRealTimers();
   }
 });
@@ -682,7 +681,7 @@ test('a stationary pointer keeps gaze after paws return, until sleep', () => {
   }
 });
 
-test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger', 'doudou'])(
+test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger', 'doudou', 'dengpao'] as const)(
   '%s foreshortens far eye and projects muzzle on either side',
   (id) => {
     vi.useFakeTimers({
@@ -694,10 +693,8 @@ test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger', 'doudou'])(
         'clearTimeout',
       ],
     });
-    const key = 'cc-notice.pet.character';
-    const old = localStorage.getItem(key);
+    const choice = vi.spyOn(selection, 'useCharacter').mockReturnValue([id, vi.fn()]);
     try {
-      localStorage.setItem(key, id);
       listenMock.mockReset().mockResolvedValue(vi.fn());
       const { container, unmount } = render(
         <DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} />
@@ -720,8 +717,7 @@ test.each(['panda', 'corgi', 'yellowDog', 'calico', 'ginger', 'doudou'])(
       expect(width('L')).toBeCloseTo(width('R'), 2);
       unmount();
     } finally {
-      if (old === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, old);
+      choice.mockRestore();
       vi.useRealTimers();
     }
   }
@@ -1520,7 +1516,7 @@ test.each(['orangeWhite', 'orangeTabby'] as const)(
   }
 );
 
-test.each(['calico', 'doudou', 'ginger'] as const)(
+test.each(['calico', 'doudou', 'ginger', 'dengpao'] as const)(
   '%s 庆祝时双后爪连续两轮踩稳键盘后沿，回正后藏起',
   (id) => {
     const key = 'cc-notice.pet.character',
@@ -1577,6 +1573,199 @@ test.each(['calico', 'doudou', 'ginger'] as const)(
       vi.useRealTimers();
       if (old === null) localStorage.removeItem(key);
       else localStorage.setItem(key, old);
+    }
+  }
+);
+
+test.each(['lynx', 'bicolor'] as const)('灯泡 %s：慢眨眼、三舔、揣爪和触鼠后回正', (coat) => {
+  const key = 'cc-notice.pet.character',
+    prev = localStorage.getItem(key);
+  localStorage.setItem(key, 'dengpao');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  listenMock.mockReset().mockResolvedValue(vi.fn());
+  const state = createDesktopPetRuntime();
+  const { container, unmount, rerender } = render(
+    <DesktopPetCanvasRenderer runtime={state} coat={coat} />
+  );
+  const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+  const emit = (payload: object) => listenMock.mock.calls[0][1]({ payload });
+  const move = () => emit({ type: 'pointer-target', normalizedX: -0.9, normalizedY: 0.3 });
+  const advance = (ms: number) =>
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  try {
+    advance(1800);
+    expect(part('left')).toHaveAttribute('transform', 'translate(10 0)');
+    expect(part('right')).toHaveAttribute('transform', 'translate(-14 0)');
+    const home = part('ruff').getAttribute('transform');
+    advance(2900);
+    let blink = 0;
+    for (let i = 0; i < 60; i++) {
+      advance(16);
+      if (part('closedEye').getAttribute('opacity') === '1') blink++;
+    }
+    expect(blink).toBeGreaterThan(5);
+    expect(part('openEye')).toHaveAttribute('opacity', '1');
+    advance(1700);
+    let strokes = 0,
+      visible = false;
+    for (let i = 0; i < 420; i++) {
+      advance(16);
+      const tongue = part('tongue');
+      const active = tongue.getAttribute('opacity') === '1';
+      if (active) {
+        if (!visible) strokes++;
+        expect(tongue.getAttribute('transform')).toMatch(/^translate\(0 119\) scale/);
+        expect(part('pawInFront')).toHaveAttribute('display', 'inline');
+      }
+      visible = active;
+    }
+    expect(strokes).toBe(3);
+    advance(17200);
+    expect(part('closedEye')).toHaveAttribute('opacity', '1');
+    expect(part('ruff').getAttribute('transform')).not.toBe(home);
+    expect(part('toesL')).toHaveAttribute('opacity', '0');
+    move();
+    advance(780);
+    expect(part('openEye')).toHaveAttribute('opacity', '1');
+    expect(part('pawInFront')).toHaveAttribute('display', 'none');
+    move();
+    advance(680);
+    expect(
+      Number(
+        part('left')
+          .getAttribute('transform')!
+          .match(/-?[\d.]+/)![0]
+      ) + 112
+    ).toBeCloseTo(30, 0);
+    rerender(<DesktopPetCanvasRenderer runtime={{ ...state, phase: 'done' }} coat={coat} />);
+    advance(600);
+    for (const n of ['pad', 'padR', 'openEye', 'mouth'])
+      expect(part(n)).toHaveAttribute('opacity', '1');
+    rerender(<DesktopPetCanvasRenderer runtime={state} coat={coat} reducedMotion />);
+    advance(650);
+    expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
+    expect(part('slowLid')).toHaveAttribute('transform', '');
+  } finally {
+    unmount();
+    vi.useRealTimers();
+    if (prev === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, prev);
+  }
+});
+
+test.each(['lynx', 'bicolor'] as const)(
+  '灯泡 %s：歪头与点头带动肩胸，围脖随身体而非独立旋转',
+  (coat) => {
+    const choice = vi.spyOn(selection, 'useCharacter').mockReturnValue(['dengpao', vi.fn()]);
+    vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    const state = createDesktopPetRuntime();
+    const scene = (action: 'tilt' | 'nod' | 'rest' | 'bounce' | 'still') => (
+      <DesktopPetCanvasRenderer
+        preview
+        runtime={state}
+        coat={coat}
+        reaction={{ action, expression: 'auto' }}
+      />
+    );
+    const { container, rerender, unmount } = render(scene('tilt'));
+    const part = (n: string) => container.querySelector(`[data-part=${n}]`)!;
+    const transform = (el: Element) => el.getAttribute('transform');
+    const point = (name: string) =>
+      transform(part(name))!
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+    const bound = () => {
+      const ruff = part('ruff');
+      for (const name of ['torso', 'seated']) {
+        const parent = ruff.closest(`[data-part=${name}]`);
+        expect(parent).not.toBeNull();
+        expect(transform(parent!)).toBe(transform(part(name)));
+      }
+      expect(part('keyboard').closest('[data-part=torso]')).toBeNull();
+    };
+    try {
+      vi.advanceTimersByTime(600);
+      // 歪头应带动肩部，不能仅把躯干水平平移四个单位。
+      expect(point('leftArm')[0]).toBeLessThan(113);
+      bound();
+      rerender(scene('nod'));
+      vi.advanceTimersByTime(560);
+      bound();
+      expect(point('leftArm')[1]).toBeGreaterThan(178);
+      rerender(scene('bounce'));
+      for (const dt of [190, 160, 176, 260]) {
+        vi.advanceTimersByTime(dt);
+        bound();
+      }
+      rerender(scene('rest'));
+      vi.advanceTimersByTime(1600);
+      bound();
+      expect(part('toesL')).toHaveAttribute('opacity', '0');
+      rerender(scene('still'));
+      vi.advanceTimersByTime(1500);
+      bound();
+      expect(point('leftArm')[0]).toBeCloseTo(119, 0);
+    } finally {
+      unmount();
+      choice.mockRestore();
+      vi.useRealTimers();
+    }
+  }
+);
+
+test.each(['ginger', 'dengpao'] as const)(
+  '%s 折肘时毛色随前臂连续转动，不在肩腕靠近时反向扫过',
+  (id) => {
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    const selectionMock = vi.spyOn(selection, 'useCharacter').mockReturnValue([id, vi.fn()]);
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    const { container, unmount } = render(
+      <DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} />
+    );
+    try {
+      const paint = container.querySelector('[data-part=sleeveL]')!;
+      const angle = () => {
+        const [x, y, u, v] = ['x1', 'y1', 'x2', 'y2'].map((k) => Number(paint.getAttribute(k)));
+        return (Math.atan2(u - x, v - y) * 180) / Math.PI;
+      };
+      vi.advanceTimersByTime(7500);
+      let prev = angle(),
+        maxChange = 0,
+        peak = 0;
+      for (let i = 0; i < 235; i++) {
+        vi.advanceTimersByTime(16);
+        const next = angle();
+        peak = Math.max(peak, next);
+        maxChange = Math.max(maxChange, Math.abs(next - prev));
+        prev = next;
+      }
+      expect(peak).toBeGreaterThan(80);
+      expect(maxChange).toBeLessThan(6);
+      expect(Math.abs(prev)).toBeLessThan(10);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      selectionMock.mockRestore();
+      random.mockRestore();
     }
   }
 );

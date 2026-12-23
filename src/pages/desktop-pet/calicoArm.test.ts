@@ -58,3 +58,72 @@ test('舔爪全过程肩根只小幅移动，抬爪不把两肩拉开', () => {
     expect(root(false)[0] - x).toBeLessThanOrEqual(82);
   }
 });
+
+test.each([
+  ['花卷', 120, 169, 128, 222, 166],
+  ['豆豆', 122, 176, 128, 222, 166],
+  ['年糕', 115, 174, 118, 225, 174],
+  ['灯泡', 117, 179, 122, 222, 170],
+] as const)('%s 舔爪进出时腕部绕过肩根，肘缘与趾纹逐帧连续', (name, sx, sy, x, y, target) => {
+  const at = (lift: number) => calicoArm(true, sx, sy, x, y, { ...neutral, lift }, 0, 0, target);
+  for (const ms of [792, 756]) {
+    let last = at(0),
+      maxTurn = 0,
+      maxStep = 0,
+      minSpan = Infinity;
+    const angle = (arm: typeof last) => Number(arm.rotation.match(/-?[\d.]+/)![0]);
+    const points = (arm: typeof last) => arm.path.match(/-?[\d.]+/g)!.map(Number);
+    for (let t = 16; t < ms + 16; t += 16) {
+      const u = Math.min(1, t / ms);
+      const arm = at(u * u * (3 - 2 * u));
+      const prev = points(last),
+        next = points(arm);
+      for (let i = 0; i < next.length; i += 2)
+        maxStep = Math.max(maxStep, Math.hypot(next[i] - prev[i], next[i + 1] - prev[i + 1]));
+      minSpan = Math.min(minSpan, Math.hypot(arm.wristX, arm.wristY));
+      maxTurn = Math.max(maxTurn, Math.abs(angle(arm) - angle(last)));
+      last = arm;
+    }
+    expect(minSpan).toBeGreaterThan(13);
+    expect(maxTurn).toBeLessThan(6);
+    expect(maxStep).toBeLessThan(5);
+    expect([last.px, last.py]).toEqual([143, target]);
+  }
+});
+
+test('折腕翻掌时内肘不能被爪尖反向穿过', () => {
+  // 内缘从肩内侧到掌根，再接到趾尖。两段三次曲线不能多出交点。
+  const cross = (a: number[], b: number[], c: number[]) =>
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const curve = (c: number[]) =>
+    Array.from({ length: 17 }, (_, i) => {
+      const t = i / 16,
+        u = 1 - t;
+      return [0, 1].map(
+        (j) =>
+          u ** 3 * c[j] + 3 * u * u * t * c[j + 2] + 3 * u * t * t * c[j + 4] + t ** 3 * c[j + 6]
+      );
+    });
+  for (const [sx, sy, x, y, target] of [
+    [120, 169, 128, 222, 166],
+    [122, 176, 128, 222, 166],
+    [115, 174, 118, 225, 174],
+    [117, 179, 122, 222, 170],
+  ]) {
+    for (let step = 1; step <= 100; step++) {
+      const arm = calicoArm(true, sx, sy, x, y, { ...neutral, lift: step / 100 }, 0, 0, target);
+      const pts = arm.path.match(/-?[\d.]+/g)!.map(Number);
+      const elbow = curve(pts.slice(6, 14)),
+        paw = curve(pts.slice(12, 20));
+      for (let i = 1; i < elbow.length; i++)
+        for (let j = 1; j < paw.length; j++) {
+          const a = elbow[i - 1],
+            b = elbow[i],
+            c = paw[j - 1],
+            d = paw[j];
+          if (cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0)
+            throw Error(`肩根 ${sx},${sy} 进度 ${step}% 内肘自交`);
+        }
+    }
+  }
+});

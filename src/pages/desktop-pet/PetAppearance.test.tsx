@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { Puppy } from './Puppy';
 import { PetAppearance } from './PetAppearance';
 import { interactionKey } from '@/domain/petReaction';
 
@@ -31,7 +32,7 @@ test('keyboard faces the panda with space on its side', () => {
 import { caps } from '@/domain/desktopPetCaps';
 
 test.each([
-  ['中华田园犬', '阿黄'],
+  ['银渐层', '豆豆'],
   ['三花彩狸', '花卷'],
   ['橘猫', '年糕'],
 ])('restores %s with independent artwork and shared interaction layers', (species, name) => {
@@ -56,12 +57,15 @@ test.each([
   fireEvent.click(screen.getByRole('button', { name: /小熊猫/ }));
 });
 
-test.each(['柯基', '中华田园犬'])(
+test.each(['corgi', 'yellowDog'] as const)(
   '%s has a layered muzzle and clipped gaze on both sides',
   (species) => {
-    const { container } = render(<PetAppearance />);
-    fireEvent.click(screen.getByRole('button', { name: new RegExp(species) }));
-    if (species === '中华田园犬') {
+    const { container } = render(
+      <svg>
+        <Puppy breed={species} body={null} />
+      </svg>
+    );
+    if (species === 'yellowDog') {
       const ear = (side: string) => container.querySelector(`[data-part=ear${side}]`)!;
       expect(ear('R').innerHTML).toBe(ear('L').innerHTML);
       expect(container.querySelector('[data-part=flop]')).toBeNull();
@@ -69,18 +73,28 @@ test.each(['柯基', '中华田园犬'])(
     expect(container.querySelector('[data-part=muzzle]')).toBeTruthy();
     expect(container.querySelectorAll('[data-part=openEye] [clip-path]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-part=dogTongue]')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: /小熊猫/ }));
   }
 );
 
-test('switches from panda to a separate corgi rig and restores the choice', () => {
+test.each(['corgi', 'yellowDog'])('隐藏 %s 并临时回退到栗栗，不覆盖原选择', (id) => {
+  const key = 'cc-notice.pet.character';
+  const previous = localStorage.getItem(key);
+  localStorage.setItem(key, id);
   const { unmount } = render(<PetAppearance />);
-  fireEvent.click(screen.getByRole('button', { name: /柯基/ }));
-  expect(screen.getByLabelText('柯基 · 麦麦')).toBeInTheDocument();
-  unmount();
-  render(<PetAppearance />);
-  expect(document.querySelector('[data-part=dogTongue]')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: /小熊猫/ }));
+  try {
+    expect(screen.queryAllByRole('button', { name: /柯基|中华田园犬|麦麦|阿黄/ })).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /小熊猫/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(localStorage.getItem(key)).toBe(id);
+    fireEvent.click(screen.getByRole('button', { name: /年糕/ }));
+    expect(localStorage.getItem(key)).toBe('ginger');
+    localStorage.setItem(key, id);
+    fireEvent(window, new StorageEvent('storage', { key, newValue: id }));
+    expect(screen.getByRole('button', { name: /小熊猫/ })).toHaveAttribute('aria-pressed', 'true');
+  } finally {
+    unmount();
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+  }
 });
 
 test('changing movement resets expression and restricts choices', () => {

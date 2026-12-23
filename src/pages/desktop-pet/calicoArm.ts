@@ -29,22 +29,28 @@ export function calicoArm(
   sy += 15 * settle + 3 * raise;
   px = shift(px, 160 + sign * 28, tuck) + sign * 6 * Math.sin(Math.PI * tuck);
   py = shift(py, 210, tuck) + 7 * Math.sin(Math.PI * tuck);
-  // 清洁时先向外收肘，再把手背送向嘴边。舌尖接触时腕部只跟进一点。
-  px = shift(px, 143, raise) - 19 * Math.sin(Math.PI * raise);
-  py = shift(py, groomWristY - lick * 2, raise) - 6 * Math.sin(Math.PI * raise);
+  // 折肘时肩与腕在正面投影中会接近。用起手方向作为上臂基准，
+  // 让腕部先在肘下画弧，再翻向嘴边，避免用短到接近零的向量求角度。
+  const startX = px - sx,
+    startY = py - sy;
+  const arc = 4 * raise * (1 - raise);
+  px = shift(px, 143, raise) - 19 * arc * (1 - smoothStep((raise - 0.48) / 0.44));
+  py = shift(py, groomWristY - lick * 2, raise) + 11 * arc;
   const a = px - sx,
     b = py - sy;
-  const high = smoothStep((36 - b) / 58) * (1 - raise) * (1 - tuck);
-  const axis = Math.atan2(-a, b),
+  const high = smoothStep((36 - startY) / 58) * (1 - raise) * (1 - tuck);
+  const axis = Math.atan2(-startX, startY),
     rub = left ? pat : 0;
   const angle = shift(
-    shift(Math.atan2(-a, Math.max(1, b)) * 0.53, sign * 1.48, tuck),
+    shift(Math.atan2(-startX, Math.max(1, startY)) * 0.53, sign * 1.48, tuck),
     -2.28 + 0.12 * lick,
     raise
   );
   const roll = shift(shift(angle, axis - sign * 0.38, high), 3.82, rub);
   const cos = Math.cos(roll),
     sin = Math.sin(roll);
+  // 翻掌时前臂遮住内肘，沿爪背收短内侧轮廓，避免掌根卷入肩线。
+  const palmInset = 8 * arc;
   const tip = (x: number, y: number) => point(a + cos * x - sin * y, b + sin * x + cos * y);
   const rootAngle = shift(shift(axis * 0.32 * (1 - tuck) * (1 - raise), axis, high), 1.14, rub);
   const base = (x: number, y: number) =>
@@ -80,23 +86,28 @@ export function calicoArm(
     const shoulderEdge = side > 0 ? innerShoulder : -17;
     const x0 = shoulderEdge * Math.cos(rootAngle),
       y0 = shoulderEdge * Math.sin(rootAngle);
-    const x1 = a + side * 16 * cos + 4 * sin,
-      y1 = b + side * 16 * sin - 4 * cos;
+    const edge = side > 0 ? -4 + palmInset : -4;
+    const x1 = a + side * 16 * cos - edge * sin,
+      y1 = b + side * 16 * sin + edge * cos;
     const elbow = point(
-      shift((x0 + 2 * cx) / 3, outer ? -41 : 5, raise),
+      shift((x0 + 2 * cx) / 3, outer ? -41 : 5, raise) - (outer ? 11 : 0) * arc,
       shift((y0 + 2 * cy) / 3, outer ? 46 : 3, raise)
     );
     const wrist = point(
-      shift((x1 + 2 * cx) / 3, outer ? -3 : 7, raise),
-      shift((y1 + 2 * cy) / 3, outer ? 46 : -5, raise)
+      shift((x1 + 2 * cx) / 3, outer ? -3 : 7, raise) - (outer ? 17 : 4) * arc,
+      shift((y1 + 2 * cy) / 3, outer ? 46 : -5, raise) + (outer ? 10 : 0) * arc
     );
-    return side > 0 ? `C${elbow} ${wrist} ${tip(16, -4)}` : `C${wrist} ${elbow} ${base(-17, 0)}`;
+    return side > 0
+      ? `C${elbow} ${wrist} ${tip(16, -4 + palmInset)}`
+      : `C${wrist} ${elbow} ${base(-17, 0)}`;
   }
-  const path = `M${base(-17, 0)} C${base(-16, -19)} ${base(14 - 11 * raise, -19)} ${base(innerShoulder, 0)} ${flank(1)} C${tip(20, 6)} ${tip(13, 14)} ${tip(6, 12)} Q${tip(0, 15)} ${tip(-6, 12)} C${tip(-12, 14)} ${tip(-20, 6)} ${tip(-16, -4)} ${flank(-1)}Z`;
+  const path = `M${base(-17, 0)} C${base(-16, -19)} ${base(14 - 11 * raise, -19)} ${base(innerShoulder, 0)} ${flank(1)} C${tip(20 - 2 * arc, 6 + 3 * arc)} ${tip(13, 14)} ${tip(6, 12)} Q${tip(0, 15)} ${tip(-6, 12)} C${tip(-12, 14)} ${tip(-20, 6)} ${tip(-16, -4)} ${flank(-1)}Z`;
   return {
     path,
     px,
     py,
+    // 袖纹从原上臂方向逐渐转到折回的前臂，始终以腕点为末端。
+    sleeveAngle: raise ? shift(axis, -2.02, raise * raise) : undefined,
     wristX: a,
     wristY: b,
     root: `translate(${point(sx, sy)})`,

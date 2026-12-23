@@ -1,5 +1,5 @@
 import { useI18n } from '@/i18n';
-import { characters, useCharacter, type Character } from './characters';
+import { availableCharacters, useCharacter } from './characters';
 import { isTauri } from '@tauri-apps/api/core';
 import { Menu } from '@tauri-apps/api/menu';
 import { useCoat, coatOptions } from './petCoat';
@@ -49,7 +49,7 @@ export function DesktopPetWindow({
       items: [
         {
           text: t('pet.changePet'),
-          items: (Object.keys(characters) as Character[]).map((id) => ({
+          items: availableCharacters.map((id) => ({
             text: t('pet.species.' + id) + ' · ' + t('pet.name.' + id),
             checked: id === character,
             action: () => choose(id),

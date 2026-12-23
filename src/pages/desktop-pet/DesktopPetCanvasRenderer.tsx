@@ -6,6 +6,7 @@ import { limitBubble, eventPresets, effectiveReaction } from '@/domain/petReacti
 import { useI18n } from '@/i18n';
 import { PetPawContacts } from '@/domain/petPawContacts';
 import { createCalicoMotion, calicoLook, paintCalico } from './calicoMotion';
+import { DengpaoPet } from './DengpaoPet';
 import { DoudouPet } from './DoudouPet';
 import { GardenPet } from './GardenPet';
 import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Puppy } from './Puppy';
 import { characters, useCharacter } from './characters';
 import { RedPanda } from './RedPanda';
-import { isGingerCoat, type PetCoat } from './petCoat';
+import { isDengpaoCoat, isGingerCoat, type PetCoat } from './petCoat';
 import type { DesktopPetRuntimeState } from '@/domain/desktopPet';
 import { createDesktopPetCanvasPlan } from '@/domain/desktopPetCanvas';
 import {
@@ -77,10 +78,13 @@ export function DesktopPetCanvasRenderer({
   const [character] = useCharacter();
   const ginger = character === 'ginger';
   const gingerCoat = isGingerCoat(requestedCoat) ? requestedCoat : 'orangeWhite';
-  const coat = isGingerCoat(requestedCoat) ? 'maple' : requestedCoat;
+  const dengpao = character === 'dengpao';
+  const dengpaoCoat = isDengpaoCoat(requestedCoat) ? requestedCoat : 'lynx';
+  const coat =
+    isGingerCoat(requestedCoat) || isDengpaoCoat(requestedCoat) ? 'maple' : requestedCoat;
   const dog = character === 'corgi' || character === 'yellowDog';
   const doudou = character === 'doudou';
-  const cat = character === 'calico' || ginger || doudou;
+  const cat = character === 'calico' || ginger || doudou || dengpao;
   const compact = dog || cat;
   const model = characters[character];
   const requested = reaction ?? runtime.activeIntent?.petReaction;
@@ -240,11 +244,19 @@ export function DesktopPetCanvasRenderer({
       { x: 0, y: 0, lit: '' },
     ];
     const catMotion = cat ? createCalicoMotion() : null;
-    const catMouth = cat ? createCatMouth(ginger ? 123 : doudou ? lipY : 124) : null;
+    const catMouth = cat
+      ? createCatMouth(dengpao ? 119 : ginger ? 123 : doudou ? lipY : 124)
+      : null;
     let lookUp = 0,
       attention = 0;
     let wakePointer: number | undefined;
-    const wristRest = ginger ? [118, 202] : catMotion ? [128, 192] : [112, 212];
+    const wristRest = dengpao
+      ? [122, 198]
+      : ginger
+        ? [118, 202]
+        : catMotion
+          ? [128, 192]
+          : [112, 212];
     const catPose = catMotion ? calicoPreset('still', 0, 0) : null;
     let catAction: PetReaction['action'] = 'auto',
       catActionAt = 0;
@@ -424,7 +436,7 @@ export function DesktopPetCanvasRenderer({
         blocked: preview || engaged || clicked || scrolling || closing,
         still,
       });
-      // 三只猫共用关节和预设。通知退出复用共享 150ms 剩余曲线，动作结束时关节缓慢归位。
+      // 猫咪共用关节和预设。通知退出复用共享 150ms 剩余曲线，动作结束时关节缓慢归位。
       if (catPose) {
         if (catAction !== pose) {
           catAction = pose;
@@ -436,6 +448,13 @@ export function DesktopPetCanvasRenderer({
         // 年糕的脸颊比花卷宽，挥手和呼叫需向外让出掌心的位置。
         if (ginger && (pose === 'wave' || pose === 'call' || pose === 'cheer'))
           desired.leftX -= 14 * desired.pad;
+        // 灯泡的长围脖比脸宽：露掌绕到两侧，减轻歪头和摆尾，不改变脚底时序。
+        if (dengpao) {
+          desired.leftX -= 15 * desired.pad;
+          if (pose === 'cheer') desired.rightX += 15 * desired.pad;
+          desired.tail *= 0.55;
+          desired.tilt *= 0.76;
+        }
         // 蹬地与落地有明确接触时刻，不能再用通用阻尼把脚掌拖在半空。
         const follow = pose === 'bounce' ? Math.min(1, (now - catActionAt) / 120) : blend;
         for (const key of Object.keys(catPose) as (keyof typeof catPose)[]) {
@@ -469,7 +488,7 @@ export function DesktopPetCanvasRenderer({
         dt
       ));
       // 视线先锁定，颈部和肩膀依次跟进，急转时不直接翻转身体。
-      const followNeck = 1 - Math.exp(-dt / (doudou ? 152 : 78)),
+      const followNeck = 1 - Math.exp(-dt / (dengpao ? 230 : doudou ? 152 : 78)),
         followShoulders = 1 - Math.exp(-dt / 114);
       neckX += (gaze.x - neckX) * followNeck;
       neckY += (gaze.y - neckY) * followNeck;
@@ -636,6 +655,23 @@ export function DesktopPetCanvasRenderer({
                 : working
                   ? Math.sin(t / 170) * 2
                   : 0);
+      const gesture = life
+        ? paintCalico(
+            life,
+            attr,
+            now,
+            catPose?.fold,
+            catPose?.bodyY,
+            dengpao ? 119 : ginger ? 123 : doudou ? lipY : undefined,
+            dengpao ? 0.12 : ginger ? 0.14 : undefined
+          )
+        : null;
+      // 灯泡将歪头和点头的一部分分给肩胸。上身以坐姿底部为支点，
+      // 头部只补剩余转角和位移，避免抚摸、舔爪时口鼻偏离腕点。
+      const chestTurn = dengpao ? headAccent * 0.36 : 0;
+      const chestDip = dengpao
+        ? (catPose?.nod ?? 0) * 0.48 + shoulderY * 3 + (gesture?.lift ?? 0) * 4
+        : 0;
       // 躯干以坐姿底部为支点，肩关节应用同一变换，工作台保持静止。
       const swing = still ? 0 : Math.sin(t / 145);
       const bodyLook = shoulderX * (1 - down) * (compact ? 1 : 0.45);
@@ -654,11 +690,13 @@ export function DesktopPetCanvasRenderer({
         waveAmount * swing * 3 +
         lean * 0.26 +
         beat.bodyRotation +
-        bodyLook * 4;
+        bodyLook * 4 +
+        chestTurn;
       const squat = catPose?.squat ?? 0;
       const scaleX = 1 + 0.12 * down + nod * 0.025 + 0.065 * squat;
       const scaleY =
         1 -
+        chestDip / 106 -
         0.135 * squat -
         0.39 * down -
         0.085 * nod -
@@ -669,7 +707,8 @@ export function DesktopPetCanvasRenderer({
         xy(bendX, bendY) +
           ` translate(155 236) rotate(${round(bodyAngle)}) scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)}) translate(-155 -236)`
       );
-      const tilt = bodyAngle * 0.65 + headAccent + lean + neckX * 5 + (neckX - shoulderX) * 3;
+      const tilt =
+        (bodyAngle - chestTurn) * 0.65 + headAccent + lean + neckX * 5 + (neckX - shoulderX) * 3;
       if (compact) {
         // 麦麦的下巴位于 (155,130)，随躯干底部支点一起变换，再小幅转头。
         const rad = (bodyAngle * Math.PI) / 180;
@@ -677,9 +716,10 @@ export function DesktopPetCanvasRenderer({
         const collarX = bendX + neckLength * Math.sin(rad);
         const collarY = bendY + 106 - neckLength * Math.cos(rad);
         const lift =
-          (catPose?.nod ?? 0) +
+          (catPose?.nod ?? 0) -
+          chestDip +
           bob -
-          (catMotion && !ginger ? 5 : 0) -
+          (catMotion && !ginger && !dengpao ? 5 : 0) -
           down * 7 +
           patAmount * 9 -
           emphasis * 5;
@@ -700,7 +740,7 @@ export function DesktopPetCanvasRenderer({
       // 围绕眼线投影。口鼻在最前，花纹贴着头骨，耳根在眼线后面。
       const cx = compact ? 155 : 150,
         cy = compact ? (dog ? 86 : 88) : 136;
-      const yaw = neckX,
+      const yaw = dengpao ? neckX * 0.84 : neckX,
         pitch = neckY;
       const squash = 1 - 0.085 * yaw * yaw;
       const plane =
@@ -720,7 +760,7 @@ export function DesktopPetCanvasRenderer({
             ` scale(${width.toFixed(3)} ${(1 - 0.04 * far).toFixed(3)})`
         );
       }
-      move('pupil', xy(gaze.x * 5.6, gaze.y * 5));
+      move('pupil', xy(gaze.x * (dengpao ? 3.8 : 5.6), gaze.y * (dengpao ? 2.8 : 5)));
       const flick = still ? 0 : Math.pow(Math.max(0, Math.sin(t / 630)), 16) * 10;
       const earX = compact ? 100 : 80,
         earY = compact ? 67 : 110;
@@ -754,18 +794,7 @@ export function DesktopPetCanvasRenderer({
         const angle = ginger ? rotation * 0.84 : rotation - rest * 5;
         move('tail', `rotate(${round(angle)} 214 220)`);
       }
-      const blink = !still && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
-      const gesture = life
-        ? paintCalico(
-            life,
-            attr,
-            now,
-            catPose?.fold,
-            catPose?.bodyY,
-            ginger ? 123 : doudou ? lipY : undefined,
-            ginger ? 0.14 : undefined
-          )
-        : null;
+      const blink = !still && !dengpao && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
       if (ginger && gesture) {
         // 环纹与尾尖跟随同一条尾巴，趴卧时沿身体右侧放下，给睡眠气泡留出空间。
         const f = gesture.fold;
@@ -776,7 +805,26 @@ export function DesktopPetCanvasRenderer({
         );
         move('gingerTip', xy(10 * f, 61 * f));
       }
+      // 慢眨眼只收眼睑，不重置跟随中的瞳孔或嘴部表情。
+      const slowTime = (t % 6200) - 4760;
+      const slowBlink =
+        dengpao && !still && !sleep && !waking && !grooming && slowTime >= 0 && slowTime < 660;
+      if (dengpao && gesture && catPose) {
+        const f = gesture.fold;
+        const lid = slowBlink
+          ? slowTime < 170
+            ? 0.5 + 0.5 * Math.cos((Math.PI * slowTime) / 170)
+            : slowTime < 325
+              ? 0
+              : 0.5 - 0.5 * Math.cos((Math.PI * (slowTime - 325)) / 335)
+          : 1;
+        move('slowLid', lid === 1 ? '' : `scale(1 ${Math.max(0.04, lid)})`);
+        move('tailTurn', xy(f, 13 * f + catPose.bodyY) + ` rotate(${7 * f} 244 171)`);
+        // 转动、呼吸、蹬地和趴卧均继承躯干。这里只让长毛在折腕时垂落。
+        move('ruff', `translate(0 ${round(-8 + 24 * f)}) scale(1 .89)`);
+      }
       const closed =
+        (slowBlink && slowTime > 135 && slowTime < 390) ||
         sleep ||
         (waking && gesture?.closed === true) ||
         (catPose?.pat ?? 0) > 0.6 ||
@@ -784,6 +832,7 @@ export function DesktopPetCanvasRenderer({
         (blink && !waking) ||
         (face === 'smile' &&
           !ginger &&
+          !dengpao &&
           !(
             catMotion &&
             (pose === 'wave' || pose === 'wag' || pose === 'cheer' || pose === 'bounce')
@@ -936,29 +985,36 @@ export function DesktopPetCanvasRenderer({
         const rad = (bodyAngle * Math.PI) / 180;
         // 肩根固定在胸廓外侧。触鼠向外送肘，肩点随胸廓转动，不随腕部抬高。
         const ax =
-          (ginger
+          (dengpao
             ? l
-              ? -38 - 8 * reach
-              : 49
-            : catMotion
-              ? (l ? -33 - 13 * reach : 43 + 5 * reach) + (doudou ? (l ? 2 : -2) * (1 - reach) : 0)
-              : l
-                ? compact
-                  ? -39 - 6 * reach
-                  : -54
-                : compact
-                  ? 39
-                  : 51) * scaleX;
-        const ay =
-          (ginger
-            ? -64
-            : catMotion
-              ? -69 + (doudou ? 8 * (1 - reach) : 0) + (l ? 3 * reach : 0)
-              : compact
-                ? -79 + (l ? 15 * reach : 0)
+              ? -36 - 9 * reach
+              : 46
+            : ginger
+              ? l
+                ? -38 - 8 * reach
+                : 49
+              : catMotion
+                ? (l ? -33 - 13 * reach : 43 + 5 * reach) +
+                  (doudou ? (l ? 2 : -2) * (1 - reach) : 0)
                 : l
-                  ? -55
-                  : -56) * scaleY;
+                  ? compact
+                    ? -39 - 6 * reach
+                    : -54
+                  : compact
+                    ? 39
+                    : 51) * scaleX;
+        const ay =
+          (dengpao
+            ? -61 - (l ? 9 * reach : 0)
+            : ginger
+              ? -64
+              : catMotion
+                ? -69 + (doudou ? 8 * (1 - reach) : 0) + (l ? 3 * reach : 0)
+                : compact
+                  ? -79 + (l ? 15 * reach : 0)
+                  : l
+                    ? -55
+                    : -56) * scaleY;
         const sx = 155 + bendX + ax * Math.cos(rad) - ay * Math.sin(rad);
         const sy = 236 + bendY + ax * Math.sin(rad) + ay * Math.cos(rad);
         // 收拢自然垂放的位置；触键和触鼠仍须落在物理输入目标上。
@@ -983,15 +1039,21 @@ export function DesktopPetCanvasRenderer({
             gesture,
             catPose?.pat,
             reach,
-            ginger ? 174 : undefined
+            dengpao ? 170 : ginger ? 174 : undefined
           );
-          if (ginger) {
+          if (ginger || dengpao) {
             // 条纹方向取肩到腕的局部向量，腕端保持袜色；折腕时限制最小渐变跨度。
             const sleeve = l ? 'sleeveL' : 'sleeveR';
             const span = Math.max(1, Math.hypot(arm.wristX, arm.wristY));
-            const start = 1 - Math.max(48, span + 10) / span;
-            attr(sleeve, 'x1', String(round(arm.wristX * start)));
-            attr(sleeve, 'y1', String(round(arm.wristY * start)));
+            const start = dengpao ? 0 : 1 - Math.max(48, span + 10) / span;
+            const angle = arm.sleeveAngle;
+            const length = Math.max(span, 36) + (ginger ? 10 : 0);
+            const x1 =
+              angle === undefined ? arm.wristX * start : arm.wristX + length * Math.sin(angle);
+            const y1 =
+              angle === undefined ? arm.wristY * start : arm.wristY - length * Math.cos(angle);
+            attr(sleeve, 'x1', String(round(x1)));
+            attr(sleeve, 'y1', String(round(y1)));
             attr(sleeve, 'x2', String(round(arm.wristX)));
             attr(sleeve, 'y2', String(round(arm.wristY)));
           }
@@ -1056,7 +1118,8 @@ export function DesktopPetCanvasRenderer({
       if (rootRef.current && rootRef.current.dataset.behaviorLifecycle !== lifecycle)
         rootRef.current.dataset.behaviorLifecycle = lifecycle;
       // 繁忙动画跟随屏幕刷新，稳定后让出帧；输入可立即取消等待。
-      const resting = !preview && !engaged && !waking && !grooming && !observing && quiet > 1800;
+      const resting =
+        !preview && !engaged && !waking && !grooming && !observing && !slowBlink && quiet > 1800;
       const delay = resting ? (sleep && quiet > 31200 ? 120 : 60) : 0;
       if (delay) wait = window.setTimeout(request, delay);
       else request();
@@ -1091,7 +1154,7 @@ export function DesktopPetCanvasRenderer({
       data-behavior-id={plan.behaviorId}
       data-behavior-lifecycle={plan.behaviorLifecycle}
       data-input-behavior={keyboardStateRef.current.behaviorId}
-      data-coat={ginger ? gingerCoat : coat}
+      data-coat={dengpao ? dengpaoCoat : ginger ? gingerCoat : coat}
       style={{ containerType: 'inline-size' }}
       className="relative h-full w-full select-none overflow-hidden bg-transparent"
       onMouseLeave={() => {
@@ -1143,6 +1206,8 @@ export function DesktopPetCanvasRenderer({
             <Puppy breed={character} body={body} />
           ) : character === 'panda' ? (
             <RedPanda coat={coat} body={body} />
+          ) : dengpao ? (
+            <DengpaoPet coat={dengpaoCoat} body={body} />
           ) : doudou ? (
             <DoudouPet body={body} />
           ) : (
