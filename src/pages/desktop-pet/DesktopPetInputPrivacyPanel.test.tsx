@@ -254,3 +254,34 @@ test('explains paused monitoring when a configured pet is hidden', async () => {
   render(<DesktopPetInputPrivacyPanel />);
   expect(await screen.findByText(/显示桌宠后恢复/)).toBeInTheDocument();
 });
+
+test('权限和监听分开展示，刷新时不尝试授权，分区附有风险说明', async () => {
+  vi.resetAllMocks();
+  api.getDesktopPetInputSnapshot.mockResolvedValue(
+    withState({
+      permissionStatus: 'authorized',
+      settings: { ...settings, enabled: true, keyboardActivityEnabled: true },
+      lastErrorCode: 'SETTINGS_PERSIST_FAILED',
+    })
+  );
+  render(<DesktopPetInputPrivacyPanel />);
+  expect(await screen.findByRole('group', { name: '系统权限' })).toHaveTextContent('已授权');
+  expect(screen.getByRole('group', { name: '运行状态' })).toHaveTextContent('已暂停');
+  expect(screen.getByRole('switch', { name: '按键盘分区落爪' })).toHaveAccessibleDescription(
+    /共享屏幕/
+  );
+  expect(screen.getByText(/仅在本次运行中生效/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+  await waitFor(() => expect(api.getDesktopPetInputSnapshot).toHaveBeenCalledTimes(2));
+  expect(api.requestDesktopPetInputPermission).not.toHaveBeenCalled();
+});
+test('读取失败提供重试，不触发权限申请', async () => {
+  vi.resetAllMocks();
+  api.getDesktopPetInputSnapshot
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue(snapshot);
+  render(<DesktopPetInputPrivacyPanel />);
+  fireEvent.click(await screen.findByRole('button', { name: '重试' }));
+  expect(await screen.findByRole('switch', { name: '鼠标视线跟随' })).not.toBeChecked();
+  expect(api.requestDesktopPetInputPermission).not.toHaveBeenCalled();
+});

@@ -10,6 +10,7 @@ pub mod custom_internal_event_service;
 pub mod custom_mascot_service;
 pub mod desktop_notice_service;
 pub mod desktop_pet_input;
+pub mod desktop_pet_position;
 pub mod desktop_pet_startup;
 pub mod desktop_pet_input_service;
 pub mod desktop_surface_service;

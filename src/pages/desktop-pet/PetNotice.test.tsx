@@ -111,3 +111,12 @@ test('a rule preview remains able to point at a short message at settings width'
     rect.mockRestore();
   }
 });
+test('真实栗栗睡眠漂浮 Z，通知接管后清除并保留低位气泡', () => {
+  const v = setup('panda');
+  go(32400);
+  expect(v.container.querySelector('[data-fx=sleep]')).toHaveAttribute('opacity', '1');
+  v.fire();
+  go(1350);
+  expect(v.container.querySelector('[data-fx=sleep]')).toHaveAttribute('opacity', '0');
+  expect(v.container.querySelector('[data-message]')).toHaveAttribute('data-y', '16');
+});

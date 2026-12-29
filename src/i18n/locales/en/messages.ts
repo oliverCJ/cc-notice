@@ -7,6 +7,7 @@ export const enMessages = {
     setup: 'Setup',
     hookSettings: 'Hook Settings',
     rules: 'AI Event Mapping',
+    petCenter: 'Pet Center',
     monitor: 'Runtime Monitor',
     diagnostics: 'Diagnostics Center',
     devices: 'Devices',

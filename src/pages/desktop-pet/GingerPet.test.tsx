@@ -22,12 +22,18 @@ test('年糕同一角色两种毛色，独立于小熊猫，切换和重载保�
   click(/橘猫/);
   expect(screen.queryByRole('button', { name: '橘白' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByText('蓝莓')).toBeNull();
-  const body = screen.getByTestId('desktop-pet-canvas-body');
+  const body = screen
+    .getByTestId('desktop-pet-canvas-renderer')
+    .querySelector('[data-testid=desktop-pet-canvas-body]')!;
   const bib = document.querySelector('[data-part=gingerChest]')!;
   expect(bib.getAttribute('fill')).toContain('ivory');
   click('全橘');
   expect(bib.getAttribute('fill')).toContain('chest');
-  expect(screen.getByTestId('desktop-pet-canvas-body')).toBe(body);
+  expect(
+    screen
+      .getByTestId('desktop-pet-canvas-renderer')
+      .querySelector('[data-testid=desktop-pet-canvas-body]')!
+  ).toBe(body);
   expect(localStorage.getItem(character)).toBe('ginger');
   expect(localStorage.getItem(panda)).toBe('blueberry');
   click(/小熊猫/);
@@ -91,11 +97,15 @@ test('年糕换色时前爪仍在脸下，挥手时肉垫露在脸颊外', () =>
   try {
     vi.advanceTimersByTime(500);
     expect(point('leftArm')[1]).toBeGreaterThan(164);
-    fireEvent.change(screen.getByLabelText('动作'), { target: { value: 'nod' } });
-    fireEvent.change(screen.getByLabelText('动作'), { target: { value: 'wave' } });
+    fireEvent.click(screen.getByRole('tab', { name: '互动' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '动作' }));
+    fireEvent.click(screen.getByRole('option', { name: '点头' }));
+    fireEvent.click(screen.getByRole('combobox', { name: '动作' }));
+    fireEvent.click(screen.getByRole('option', { name: '挥手' }));
     vi.advanceTimersByTime(700);
     const wrist = point('left');
     expect(112 + wrist[0]).toBeLessThan(55);
+    fireEvent.click(screen.getByRole('tab', { name: '外观' }));
     click('全橘');
     expect(point('left')).toEqual(wrist);
   } finally {

@@ -3,10 +3,9 @@ import { useI18n } from '@/i18n';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { DesktopNoticeInstance } from '@/domain/desktopNotice';
 import { DesktopNoticeInstanceLibrary } from '@/pages/desktop-notice/DesktopNoticeInstanceLibrary';
-import { DesktopPetSettingsPage } from '@/pages/desktop-pet/DesktopPetSettingsPage';
 import { SettingsPage, type SettingsPageProps } from './SettingsPage';
 
-export type SettingsPrimaryTab = 'general' | 'desktop-notice' | 'desktop-pet';
+export type SettingsPrimaryTab = 'general' | 'desktop-notice';
 
 export type SettingsHubPageProps = SettingsPageProps & {
   onSaveDesktopNoticeInstance?: (instance: DesktopNoticeInstance) => Promise<void>;
@@ -38,9 +37,6 @@ export function SettingsHubPage({ initialTab = 'general', ...props }: SettingsHu
           <TabsTrigger className="shrink-0" value="desktop-notice">
             {t('pet.notices')}
           </TabsTrigger>
-          <TabsTrigger className="shrink-0" value="desktop-pet">
-            {t('pet.title')}
-          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="general" className="mt-6">
@@ -55,9 +51,6 @@ export function SettingsHubPage({ initialTab = 'general', ...props }: SettingsHu
             onHidePreview={props.onHideDesktopNoticeInstance ?? (async () => undefined)}
             onSaveWindowBounds={props.onSaveDesktopNoticeWindowBounds ?? (async () => undefined)}
           />
-        </TabsContent>
-        <TabsContent value="desktop-pet" className="mt-6">
-          <DesktopPetSettingsPage />
         </TabsContent>
       </Tabs>
     </div>

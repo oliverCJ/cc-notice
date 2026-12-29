@@ -125,3 +125,13 @@ export function stagedEye(from: number, t: number) {
   if (from >= 0.5) return from + (1 - from) * ease(t / 310);
   return from + (0.5 - from) * ease(t / 300) + 0.5 * ease((t - 450) / 330);
 }
+
+// 以 320×368 画布的耳尖为参照。阅读期间保留消息到达时的姿态。
+export function messagePlacement(
+  character: import('./characters').Character,
+  folded: boolean,
+  height: number
+) {
+  if (character === 'panda') return Math.round((folded ? 35 : 10) - height / 2);
+  return height > 40 ? -37 : folded ? -20 : -38;
+}

@@ -53,6 +53,7 @@ import { DevicesPage } from './pages/devices/DevicesPage';
 import { FirmwarePage } from './pages/firmware/FirmwarePage';
 import { HookSettingsPage } from './pages/hook-settings/HookSettingsPage';
 import { RulesPage } from './pages/rules/RulesPage';
+import { DesktopPetSettingsPage } from '@/pages/desktop-pet/DesktopPetSettingsPage';
 import { SettingsHubPage, type SettingsPrimaryTab } from './pages/settings/SettingsHubPage';
 import { SetupWizardPage } from './pages/setup-wizard/SetupWizardPage';
 import { SetupStepId } from './pages/setup-wizard/setupFlow';
@@ -235,8 +236,10 @@ export default function App() {
     let unlisten: (() => void) | null = null;
 
     void listen<string>('cc-notice://navigate', (event) => {
-      if (event.payload === 'settings' || event.payload === 'settings:desktop-pet') {
-        setSettingsInitialTab(event.payload === 'settings:desktop-pet' ? 'desktop-pet' : 'general');
+      if (event.payload === 'settings:desktop-pet' || event.payload === 'pet-center') {
+        setActivePage('pet-center');
+      } else if (event.payload === 'settings') {
+        setSettingsInitialTab('general');
         setActivePage('settings');
       }
     })
@@ -687,6 +690,7 @@ export default function App() {
         onAction={handleDiagnosticAction}
       />
     ),
+    'pet-center': <DesktopPetSettingsPage />,
     settings: (
       <SettingsHubPage
         config={appConfig}

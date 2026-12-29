@@ -95,3 +95,5 @@ describe('desktop pet surface and host API', () => {
     ]);
   });
 });
+import {getDesktopPetHome,setDesktopPetHome} from './desktopPetApi';
+test('默认位置的读、显式保存与清除不调用显示窗口',async()=>{invoke.mockReset();const home={monitorId:'work',x:0.5,y:1};await getDesktopPetHome();await setDesktopPetHome(home);await setDesktopPetHome(null);expect(invoke.mock.calls).toEqual([['get_desktop_pet_home'],['set_desktop_pet_home',{home}],['set_desktop_pet_home',{home:null}]])});

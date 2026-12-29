@@ -104,27 +104,14 @@ export function PetDesk({
           d="M185 180 Q182 244 218 235 Q238 231 221 180Z"
         />
       </g>
-      <g data-part="tapL" opacity="0" strokeWidth="3.5" stroke="#fff1a8">
-        <path d="M59 215 l-8 -7 M63 205 l-2 -9" />
-      </g>
-      <g data-part="tapR" opacity="0" strokeWidth="3.5" stroke="#fff1a8">
-        <path d="M211 213 l8 -7 M208 202 l2 -8" />
-      </g>
       <g data-part="wag" opacity="0" fill="none" stroke={mint} strokeWidth="4">
         <path d="M268 120 q12 -13 29 -5 M275 108 q11 -8 20 -5" />
-      </g>
-      <g data-part="cheer" opacity="0" strokeWidth="2" fill="#ffda5a">
-        <path d="M30 56 l6 13 14 5 -14 6 -6 14 -5 -14 -13 -6 13 -5Z M273 32 l4 11 11 4 -11 5 -4 11 -5 -11 -10 -5 10 -4Z" />
-        <path stroke={mint} strokeWidth="6" d="M21 109 l-6 -8 M292 79 l9 -5 M69 31 l-6 -10" />
       </g>
       <g data-part="call" opacity="0" strokeWidth="5" stroke="#ffb832" fill="none">
         <path d="M269 85 l16 -12 M274 99 h22 M272 111 l14 8" />
       </g>
       <g data-part="sulk" opacity="0" fill="#7cdbff" strokeWidth="2">
         <path d="M85 170 Q68 191 85 192 Q101 192 85 170Z" />
-      </g>
-      <g data-part="pat" opacity="0" stroke="#fff5dc" strokeWidth="3" fill="none">
-        <path d="M55 63 L47 57 M65 52 L62 42 M78 47 L81 39" />
       </g>
       {[112, 212].map((x, i) => (
         <g

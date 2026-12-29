@@ -1,3 +1,4 @@
+import { PetSelect } from './PetControls';
 import { useState } from 'react';
 import { cycle } from './petHandoff';
 import { useI18n } from '@/i18n';
@@ -32,6 +33,39 @@ export function ReactionFields({
 }) {
   const t = useI18n();
   const [character] = useCharacter();
+  const actions = (Object.keys(petActions) as PetReaction['action'][])
+    .filter((id) => id !== 'auto' && supportsAction(id, characters[character].kind))
+    .map((id) => ({ value: id, label: t('pet.action.' + id) }));
+  const supported = allowedFaces[value.action];
+  const expressions: PetReaction['expression'][] =
+    events && !supported.includes('auto') ? ['auto', ...supported] : [...supported];
+  const faces = expressions.map((id) => ({
+    value: id,
+    label: value.action === 'auto' ? t('pet.autoFace') : t('pet.face.' + id),
+  }));
+  const face = expressions.includes(value.expression) ? value.expression : supported[0];
+  const setAction = (action: PetReaction['action']) =>
+    change({ ...value, action, expression: allowedFaces[action][0] });
+  const setFace = (expression: PetReaction['expression']) => change({ ...value, expression });
+  if (!events)
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <PetSelect
+          label={t('pet.motion')}
+          options={actions}
+          value={value.action}
+          onSelect={setAction}
+        />
+        <PetSelect
+          label={t('pet.expression')}
+          options={faces}
+          disabled={value.action === 'auto'}
+          value={face}
+          onSelect={setFace}
+        />
+      </div>
+    );
+  // 规则弹窗保留原生字段，复用相同的动作和表情约束。
   return (
     <div className="grid grid-cols-2 gap-2">
       <label className="grid gap-1 text-xs">
@@ -39,19 +73,13 @@ export function ReactionFields({
         <select
           className={field}
           value={value.action}
-          onChange={(e) => {
-            const action = e.target.value as PetReaction['action'];
-            change({ ...value, action, expression: allowedFaces[action][0] });
-          }}
+          onChange={(e) => setAction(e.target.value as PetReaction['action'])}
         >
-          {Object.keys(petActions)
-            .filter((id) => id !== 'auto')
-            .filter((id) => supportsAction(id as PetReaction['action'], characters[character].kind))
-            .map((id) => (
-              <option key={id} value={id}>
-                {t('pet.action.' + id)}
-              </option>
-            ))}
+          {actions.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="grid gap-1 text-xs">
@@ -59,22 +87,12 @@ export function ReactionFields({
         <select
           className={field}
           disabled={value.action === 'auto'}
-          value={
-            (events && value.expression === 'auto') ||
-            allowedFaces[value.action].includes(value.expression)
-              ? value.expression
-              : allowedFaces[value.action][0]
-          }
-          onChange={(e) =>
-            change({ ...value, expression: e.target.value as PetReaction['expression'] })
-          }
+          value={face}
+          onChange={(e) => setFace(e.target.value as PetReaction['expression'])}
         >
-          {(events && !allowedFaces[value.action].includes('auto')
-            ? ['auto', ...allowedFaces[value.action]]
-            : allowedFaces[value.action]
-          ).map((id) => (
-            <option key={id} value={id}>
-              {value.action === 'auto' ? t('pet.autoFace') : t('pet.face.' + id)}
+          {faces.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
             </option>
           ))}
         </select>

@@ -430,6 +430,8 @@ pub fn run() {
             commands::desktop_pet::set_desktop_pet_size,
             commands::desktop_pet::preview_desktop_pet_size,
             commands::desktop_pet::desktop_pet_monitors,
+            commands::desktop_pet::get_desktop_pet_home,
+            commands::desktop_pet::set_desktop_pet_home,
             commands::desktop_pet::open_desktop_pet_window,
             commands::desktop_pet::open_desktop_pet_protocol_test_window,
             commands::desktop_pet::hide_desktop_pet,

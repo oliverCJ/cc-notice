@@ -1,6 +1,7 @@
 import { isCalico } from '@/domain/calicoPattern';
 import { tailCoat } from './catTail';
-import { PetMessage } from './PetMessage';
+import { PetMessage, type MessageFrame } from './PetMessage';
+import { PetEffects, effects } from './PetEffects';
 import {
   makeSignal,
   resolveScene,
@@ -16,7 +17,7 @@ import { createCatMouth } from './catMouth';
 import { doudouIdle, paintDoudou, lipY } from './doudouMotion';
 import { calicoPreset } from './calicoPreset';
 import { calicoArm } from './calicoArm';
-import { limitBubble, eventPresets, effectiveReaction } from '@/domain/petReaction';
+import { eventPresets, effectiveReaction } from '@/domain/petReaction';
 import { useI18n } from '@/i18n';
 import { PetPawContacts } from '@/domain/petPawContacts';
 import { createCalicoMotion, calicoLook, paintCalico } from './calicoMotion';
@@ -54,7 +55,9 @@ type CanvasRendererStatus = 'ready' | 'frame-diagnostic' | 'degraded';
 
 import { readInteraction, resolvePetReaction, type PetReaction } from '@/domain/petReaction';
 
+import type { StudioSession } from './petPreview';
 type Props = {
+  studio?: StudioSession;
   reaction?: PetReaction;
   runtime: DesktopPetRuntimeState;
   coat?: PetCoat;
@@ -70,6 +73,7 @@ export function DesktopPetCanvasRenderer({
   runtime,
   coat: requestedCoat = 'maple',
   preview = false,
+  studio,
   reaction,
   reducedMotion = false,
   forceDrawError = false,
@@ -78,6 +82,8 @@ export function DesktopPetCanvasRenderer({
   onDragStart,
 }: Props) {
   const t = useI18n();
+  const messageFrame = useRef<MessageFrame | null>(null);
+  const restingPose = useRef(false);
   const anchorRef = useRef<MessageAnchor | null>(null);
   // 只有桌宠事件使用场景时钟；普通交互、设置页独立动作与原协议保持原状。
   const intent = runtime.activeIntent;
@@ -149,7 +155,7 @@ export function DesktopPetCanvasRenderer({
     }
     if (previous?.event.id === sceneIntent.eventId || lastScene.current === sceneIntent.eventId)
       return;
-    const event = makeSignal(sceneIntent, performance.now(), Date.now());
+    const event = makeSignal(sceneIntent, studio?.now ?? performance.now(), Date.now());
     lastScene.current = event.id;
     activeScene.current = {
       intent: sceneIntent,
@@ -190,16 +196,16 @@ export function DesktopPetCanvasRenderer({
   }, [runtime.phase, runtime.activeIntent, runtime.bubble, runtime.reaction, reaction]);
 
   useEffect(() => {
-    if (preview) return;
+    if (preview && !studio) return;
     let disposed = false;
     let unlisten: (() => void) | null = null;
-    void listen<DesktopPetInputEvent>(DESKTOP_PET_INPUT_EVENT, (event) => {
+    const consume = (event: { payload: DesktopPetInputEvent }) => {
       if (disposed) return;
       wake.current();
       if (event.payload.type === 'scroll') {
         const { x, y, continuous } = event.payload;
         if (!Number.isFinite(x) || !Number.isFinite(y) || (!x && !y)) return;
-        lastPointer.current = performance.now();
+        lastPointer.current = studio?.now ?? performance.now();
         scroll.current = { x, y, continuous, at: lastPointer.current };
         return;
       }
@@ -211,13 +217,13 @@ export function DesktopPetCanvasRenderer({
       }
       if (event.payload.type === 'keyboard-regions') {
         const { held: mask, tapped } = event.payload;
-        contacts.current.zones(mask, tapped, performance.now());
+        contacts.current.zones(mask, tapped, studio?.now ?? performance.now());
         held.current = mask !== 0;
         if (tapped) lastPointer.current = -Infinity;
         return;
       }
       if (event.payload.type === 'keyboard-hold') {
-        const now = performance.now();
+        const now = studio?.now ?? performance.now();
         const { active, regular, modifiers } = event.payload;
         if (!active && regular === undefined) contacts.current = new PetPawContacts();
         contacts.current.update(
@@ -231,18 +237,19 @@ export function DesktopPetCanvasRenderer({
         if (
           !held.current &&
           keyboardStateRef.current.lastActivityAtMs !== null &&
-          performance.now() - keyboardStateRef.current.lastActivityAtMs > 60
+          (studio?.now ?? performance.now()) - keyboardStateRef.current.lastActivityAtMs > 60
         ) {
           keyboardStateRef.current = createDesktopPetKeyboardActivityState(runtimePhaseRef.current);
         }
         return;
       }
       if (event.payload.type === 'mouse-click') {
-        lastPointer.current = click.current[event.payload.button] = performance.now();
+        lastPointer.current = click.current[event.payload.button] =
+          studio?.now ?? performance.now();
         return;
       }
       if (event.payload.type === 'pointer-target') {
-        lastPointer.current = performance.now();
+        lastPointer.current = studio?.now ?? performance.now();
         gazeTargetRef.current = {
           x: event.payload.normalizedX,
           y: event.payload.normalizedY,
@@ -256,14 +263,22 @@ export function DesktopPetCanvasRenderer({
       // 打字只暂停伸爪，保留最后的注视方向。
       lastPointer.current = -Infinity;
 
-      pulseAt.current = performance.now();
+      pulseAt.current = studio?.now ?? performance.now();
       keyboardStateRef.current = recordDesktopPetKeyboardActivity(
         keyboardStateRef.current,
         Math.max(1, Math.round(event.payload.intensity * 5)),
-        performance.now(),
+        studio?.now ?? performance.now(),
         runtimePhaseRef.current
       );
-    })
+    };
+    if (studio) {
+      studio.input = (payload) => consume({ payload });
+      return () => {
+        disposed = true;
+        studio.input = () => {};
+      };
+    }
+    void listen<DesktopPetInputEvent>(DESKTOP_PET_INPUT_EVENT, consume)
       .then((dispose) => {
         if (disposed) dispose();
         else unlisten = dispose;
@@ -273,7 +288,7 @@ export function DesktopPetCanvasRenderer({
       disposed = true;
       unlisten?.();
     };
-  }, [preview]);
+  }, [preview, studio]);
 
   useEffect(() => {
     const group = scene.current;
@@ -303,6 +318,7 @@ export function DesktopPetCanvasRenderer({
         }
         if (el.getAttribute(key) !== value) el.setAttribute(key, value);
       });
+    const fx = effects(attr);
     const move = (name: string, value: string) => attr(name, 'transform', value);
     const show = (name: string, visible: boolean) => attr(name, 'opacity', visible ? '1' : '0');
     const round = (v: number) => Math.round(v * 100) / 100;
@@ -356,7 +372,7 @@ export function DesktopPetCanvasRenderer({
       { x: 0, y: 0, lit: '' },
       { x: 0, y: 0, lit: '' },
     ];
-    const catMotion = cat ? createCalicoMotion() : null;
+    const catMotion = cat ? createCalicoMotion(studio?.groomTiming) : null;
     const catMouth = cat
       ? createCatMouth(dengpao ? 119 : ginger ? 123 : doudou ? lipY : 124)
       : null;
@@ -383,7 +399,7 @@ export function DesktopPetCanvasRenderer({
       }
       paintCalico({ mode: 'idle', progress: 0 }, attr, 0);
     };
-    const start = performance.now();
+    const start = studio?.now ?? performance.now();
     let previous = start,
       frame = 0,
       reach = 0,
@@ -409,7 +425,7 @@ export function DesktopPetCanvasRenderer({
       phaseAt = start,
       phase = activeScene.current ? 'idle' : runtimePhaseRef.current,
       folded = 0,
-      lastAwake = start;
+      lastAwake = start - (studio?.offset ?? 0);
     let pilot = initial(),
       pointing = 0,
       eyeOpening = 1,
@@ -418,7 +434,7 @@ export function DesktopPetCanvasRenderer({
     let wait: number | undefined;
     let suspended = document.hidden;
     const request = () => {
-      if (suspended || frame) return;
+      if (suspended || frame || studio?.paused) return;
       if (wait !== undefined) {
         window.clearTimeout(wait);
         wait = undefined;
@@ -446,8 +462,16 @@ export function DesktopPetCanvasRenderer({
     let rightSpread = 0;
     let lastWave = 0;
     const smooth = (v: number) => v * v * (3 - 2 * v);
+    let studioPrevious = performance.now();
     const draw = (now: number) => {
       frame = 0;
+      if (studio) {
+        if (studio.paused) return;
+        const ms = Math.max(0, Math.min(80, now - studioPrevious));
+        studioPrevious = now;
+        if (!studio.advance(ms)) return;
+        now = studio.now;
+      }
       const dt = Math.max(0, Math.min(now - previous, 60));
       previous = now;
       const from = transitionAt.current;
@@ -468,6 +492,7 @@ export function DesktopPetCanvasRenderer({
         waveAmount = patAmount = rest = down = lean = nod = reach = 0;
       }
 
+      messageFrame.current?.(now);
       const live = activeScene.current;
       const event = live && live.event.until > now ? live.event : null;
       if (live && !event) activeScene.current = null;
@@ -480,20 +505,21 @@ export function DesktopPetCanvasRenderer({
       }
       const elapsed = now - phaseAt;
       const t = still ? 0 : now - start;
-      const enter = still ? 1 : Math.min(1, t / 460);
+      const enter = still || studio ? 1 : Math.min(1, t / 460);
       const spring = 1 - Math.pow(1 - enter, 3) * Math.cos(enter * 6);
       if (enter < 1 || group.hasAttribute('opacity')) {
         group.setAttribute('transform', xy(0, (1 - spring) * 28));
         if (enter < 1) group.setAttribute('opacity', String(Math.min(1, enter * 4)));
         else group.removeAttribute('opacity');
       }
-      const demo = preview && !live && !mapped.current ? t % 9800 : -1;
+      const demo = preview && !studio && !live && !mapped.current ? t % 9800 : -1;
       const pointerAge = now - lastPointer.current;
-      const target = preview
-        ? demo > 2400 && demo < 4900
-          ? { x: Math.sin(demo / 410), y: Math.cos(demo / 500) * 0.5 }
-          : null
-        : gazeTargetRef.current;
+      const target =
+        preview && !studio
+          ? demo > 2400 && demo < 4900
+            ? { x: Math.sin(demo / 410), y: Math.cos(demo / 500) * 0.5 }
+            : null
+          : gazeTargetRef.current;
       const keys = (keyboardStateRef.current = tickDesktopPetKeyboardActivity(
         keyboardStateRef.current,
         now,
@@ -533,7 +559,7 @@ export function DesktopPetCanvasRenderer({
         !urgent &&
         (!!target || clicked || scrolling) &&
         (!catMotion || clicked || scrolling || lastPointer.current !== wakePointer) &&
-        (preview || pointerAge < 800);
+        ((preview && !studio) || pointerAge < 800);
       // 眼睛先切换目标，颈部稍后跟随。停键后的短暂停留不会继续触发敲击。
       if (typing) focusUntil = now + 280;
       const onKeys = typing || (now < focusUntil && pointerAge > now - (focusUntil - 280));
@@ -555,13 +581,13 @@ export function DesktopPetCanvasRenderer({
       if (engaged) lastAwake = now;
       lastAwake = Math.max(lastAwake, lastPointer.current);
       const quiet = now - lastAwake;
-      let sleep = quiet >= 30000 && !preview;
+      let sleep = quiet >= 30000 && (!preview || !!studio);
       let life = catMotion?.step({
         now,
         quiet,
         sleep,
         pointer: !!target && pointerAge < 800,
-        blocked: preview || engaged || clicked || scrolling || closing,
+        blocked: (preview && !studio) || engaged || clicked || scrolling || closing,
         still,
       });
       // 无猫科动作的模型以自身实际俯身量提供同样的姿态输入。
@@ -857,7 +883,7 @@ export function DesktopPetCanvasRenderer({
       const calling = pose === 'call';
       const sad = pose === 'sulk';
       const cycle = still ? 0 : Math.sin(t / 115);
-      for (const part of ['wag', 'cheer', 'call', 'sulk', 'pat']) show(part, pose === part);
+      for (const part of ['wag', 'call', 'sulk']) show(part, pose === part);
       move(
         'wag',
         doudou ? `translate(306 ${round(29 - cycle * 4)}) scale(-1 1)` : xy(cycle * 5, -cycle * 4)
@@ -907,7 +933,7 @@ export function DesktopPetCanvasRenderer({
           lean) *
         blend;
       const beat = createDesktopPetTypingFrame(
-        preview && typing
+        preview && !studio && typing
           ? {
               ...keys,
               active: true,
@@ -916,7 +942,7 @@ export function DesktopPetCanvasRenderer({
               lastActivityAtMs: t - (t % 156),
             }
           : keys,
-        preview ? t : now,
+        preview && !studio ? t : now,
         still || !typing
       );
       if ((leftCap || rightCap) && typing) {
@@ -1254,7 +1280,16 @@ export function DesktopPetCanvasRenderer({
                   : '';
       const label = parts.get('mark')?.[0];
       if (label && label.textContent !== mark) label.textContent = mark;
-      show('emotion', !!mark && (!managed || !event));
+      restingPose.current = naturalSleep || folded > 0.65 || life?.mode === 'loaf';
+      const effect = sleep
+        ? 'sleep'
+        : face === 'love' || pose === 'pat'
+          ? 'heart'
+          : upbeat || (event?.phase === 'done' && goal?.strength && !goal.explicit)
+            ? 'star'
+            : '';
+      fx.draw(effect, event?.id ?? '', now, still);
+      show('emotion', !effect && !!mark && (!managed || !event));
       move('emotion', xy(0, pulse * 3));
       // 设备在独立的小范围内跟踪原始目标，短划也能看见，不受瞳孔死区影响。
       const follow = 1 - Math.exp(-dt / 32);
@@ -1485,11 +1520,20 @@ export function DesktopPetCanvasRenderer({
           smoothStep(Math.abs(pointing) / 0.34) * smoothStep((gesture.fold - 0.25) / 0.45);
         shoulder(Math.sign(pointing), amount, gesture.fold, now);
       }
-      show('tapL', typing && left > 5);
-      show('tapR', typing && right > 5);
+      for (const [i, key] of [leftCap, rightCap].entries()) {
+        fx.hit(
+          i,
+          typing && (!!key || (i ? right : left) > 5),
+          key ? 45 + key.x + key.width / 2 : wristRest[i],
+          key ? key.y - 8 : 219,
+          now,
+          still
+        );
+      }
+      fx.hit(2, clicked && mouse, 30 + mx + (leftAge < rightAge ? 8 : -8), 242 + my, now, still);
 
       // 设置页预览使用离线演示节拍。
-      if (preview) {
+      if (preview && !studio) {
         for (const [key, offset] of [
           ['cap-K', left],
           ['cap-D', right],
@@ -1515,16 +1559,22 @@ export function DesktopPetCanvasRenderer({
       if (delay) wait = window.setTimeout(request, delay);
       else request();
     };
+    if (studio)
+      studio.wake = () => {
+        studioPrevious = performance.now();
+        request();
+      };
     wake.current = request;
     document.addEventListener('visibilitychange', visibility);
     request();
     return () => {
       document.removeEventListener('visibilitychange', visibility);
+      if (studio) studio.wake = () => {};
       wake.current = () => {};
       pause();
       resetCatMotion();
     };
-  }, [still, preview, character, hidden]);
+  }, [still, preview, character, hidden, studio]);
 
   useEffect(() => {
     if (forceDrawError) {
@@ -1612,6 +1662,7 @@ export function DesktopPetCanvasRenderer({
               coat={gingerCoat}
             />
           )}
+          <PetEffects character={character} />
         </g>
       </svg>
       <span className="sr-only" data-testid="desktop-pet-canvas-phase">
@@ -1619,7 +1670,15 @@ export function DesktopPetCanvasRenderer({
       </span>
       {sceneIntent && !hidden && (
         <PetMessage
-          key={sceneIntent.eventId}
+          studio={studio}
+          key={
+            sceneIntent.phase === 'tool' && sceneIntent.petReaction?.mode === 'smart'
+              ? `tool:${sceneIntent.source}:${sceneIntent.internalEvent}:${sceneIntent.petReaction.messageStyle}:${sceneIntent.petReaction.showText}`
+              : sceneIntent.eventId
+          }
+          folded={restingPose.current || studio?.offset === 31500}
+          frame={messageFrame}
+          still={still}
           intent={sceneIntent}
           text={runtime.bubble?.text ?? ''}
           character={character}
@@ -1630,16 +1689,29 @@ export function DesktopPetCanvasRenderer({
           anchor={anchorRef}
         />
       )}
-      {!sceneIntent && !settling && plan.bubbleText && (
-        <div
-          title={limitBubble(plan.bubbleText)}
-          className="pointer-events-none absolute inset-x-[4%] top-[1%] mx-auto w-fit max-w-[92%] rounded-xl border border-amber-200 bg-[#fff8e9] px-2 py-0.5 text-center font-medium leading-tight text-[#452938] shadow-sm after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-[5px] after:border-transparent after:border-t-[#fff8e9]"
-          style={{ fontSize: 'min(4.7cqw, 14px)' }}
-        >
-          <span className="line-clamp-2 break-words [overflow-wrap:anywhere]">
-            {limitBubble(plan.bubbleText)}
-          </span>
-        </div>
+      {!sceneIntent && !settling && !hidden && plan.bubbleText && (
+        <PetMessage
+          key={intent?.eventId ?? plan.bubbleText}
+          intent={
+            intent ?? {
+              eventId: 'local',
+              source: 'canvas',
+              phase: plan.phase,
+              priority: 0,
+              createdAt: '',
+              expiresAt: runtime.bubble?.expiresAt || null,
+              durationMs: 3000,
+              interruptPolicy: 'interruptible',
+            }
+          }
+          text={plan.bubbleText}
+          character={character}
+          anchor={anchorRef}
+          mouse={false}
+          still={still}
+          frame={messageFrame}
+          folded={restingPose.current}
+        />
       )}
     </div>
   );

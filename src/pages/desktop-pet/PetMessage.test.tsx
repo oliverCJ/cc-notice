@@ -66,3 +66,53 @@ test.each([
     Array.from(text).slice(0, 32).join('')
   );
 });
+
+import { messagePlacement } from './petAttention';
+import { act } from '@testing-library/react';
+test('栗栗按姿态定高，四猫保留双圆泡基准', () => {
+  expect(messagePlacement('panda', false, 39)).toBe(-9);
+  expect(messagePlacement('panda', true, 39)).toBe(16);
+  expect(messagePlacement('calico', false, 39)).toBe(-38);
+  const { container } = render(
+    <PetMessage
+      intent={intent}
+      text="确认"
+      character="panda"
+      mouse={false}
+      anchor={{ current: null }}
+    />
+  );
+  expect(container.querySelectorAll('[data-trail] circle')).toHaveLength(2);
+});
+test('连续工具替换内容保留纸面，旧计时不会清除新消息', () => {
+  vi.useFakeTimers();
+  try {
+    const draw = (id: string) => (
+      <PetMessage
+        intent={{ ...intent, phase: 'tool', eventId: id, durationMs: 1600 }}
+        text={id}
+        character="calico"
+        mouse={false}
+        anchor={{ current: null }}
+      />
+    );
+    const v = render(draw('读取'));
+    const paper = v.container.querySelector('[data-paper]');
+    expect(paper).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    v.rerender(draw('检查'));
+    expect(v.container.querySelector('[data-paper]')).toBe(paper);
+    act(() => {
+      vi.advanceTimersByTime(720);
+    });
+    expect(v.container).toHaveTextContent('检查');
+    act(() => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(v.container.firstChild).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

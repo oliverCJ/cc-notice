@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { I18nProvider } from '@/i18n';
 import { PetAppearance } from './PetAppearance';
 import { PetOutputFields } from './PetReactionFields';
@@ -16,9 +16,11 @@ test('changing the UI language updates pet labels without translating the bubble
   );
   const { rerender } = render(view('zh-CN'));
   expect(screen.getByText('动作预览')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: '互动' }));
   rerender(view('en-US'));
   expect(screen.getByText('Action preview')).toBeInTheDocument();
-  expect(screen.getAllByText('Wag tail')).toHaveLength(2);
+  expect(screen.getByRole('option', { name: 'Wag tail' })).toBeInTheDocument();
+  expect(screen.getByRole('tabpanel').querySelector('button[role=combobox]')).toBeTruthy();
   expect(screen.getByLabelText('Bubble text')).toHaveValue('完成啦');
   expect(screen.getByRole('button', { name: /Red panda/ })).toBeInTheDocument();
 });

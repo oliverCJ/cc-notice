@@ -841,6 +841,10 @@ test('navigates to settings when tray navigation event is received', async () =>
   expect(screen.getByRole('heading', { name: '接入配置' })).toBeInTheDocument();
 
   act(() => {
+    trayNavigate?.({payload:'settings:desktop-pet'});
+  });
+  expect(await screen.findByRole('heading',{name:'桌宠中心'})).toBeInTheDocument();
+  act(()=> {
     trayNavigate?.({ payload: 'settings' });
   });
 

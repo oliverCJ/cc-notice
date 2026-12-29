@@ -1,12 +1,14 @@
+import { PetSelect, PetRange } from './PetControls';
 import { PresetInfo } from './PetReactionFields';
 import { bubbleLimit, limitBubble } from '@/domain/petReaction';
 import { useI18n } from '@/i18n';
 import { useCharacter } from './characters';
 import { DesktopPetPluginPanel } from './DesktopPetPluginPanel';
 import { DesktopPetDiagnosticsPanel } from './DesktopPetDiagnosticsPanel';
+import { PetPlacement } from './PetPlacement';
 import { PetAppearance } from './PetAppearance';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EyeOff, Play, RotateCcw, Square, X } from 'lucide-react';
+import { EyeOff, Play, RotateCcw, Square, X, Power, Scaling } from 'lucide-react';
 
 import {
   getDesktopPetControlSnapshot,
@@ -24,6 +26,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import { usePetSizePreview } from './usePetSizePreview';
 import type { MascotPhase } from '@/domain/mascotEvent';
 
@@ -55,12 +58,14 @@ export function DesktopPetRuntimePanel() {
     disabled: !snapshot || busy,
     save: setDesktopPetSize,
   });
-  const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
+  const mounted = useRef(false);
+  const testStarted = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
       const nextSnapshot = await getDesktopPetControlSnapshot();
+      if (!mounted.current) return;
+      testStarted.current = nextSnapshot.testSession.mode === 'test';
       setSnapshot(nextSnapshot);
       setError(null);
     } catch (nextError) {
@@ -69,10 +74,12 @@ export function DesktopPetRuntimePanel() {
   }, []);
 
   useEffect(() => {
+    mounted.current = true;
     void refresh();
     return () => {
-      if (snapshotRef.current?.testSession.mode === 'test') {
-        void stopDesktopPetTestSession();
+      mounted.current = false;
+      if (testStarted.current) {
+        void stopDesktopPetTestSession().catch(() => console.warn('Unable to end pet test'));
       }
     };
   }, [refresh]);
@@ -89,7 +96,7 @@ export function DesktopPetRuntimePanel() {
     setBusy(true);
     try {
       await action();
-      await refresh();
+      if (mounted.current) await refresh();
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : String(nextError));
     } finally {
@@ -98,19 +105,60 @@ export function DesktopPetRuntimePanel() {
   }
 
   async function startTest() {
-    await startDesktopPetTestSession(phase, bubbleText.trim() || null, durationMs);
+    const result = await startDesktopPetTestSession(phase, bubbleText.trim() || null, durationMs);
+    // 用户可能在原生命令返回前离开，此时还没有可供卸载回调检查的会话快照。
+    if (result.mode === 'test') {
+      if (!mounted.current) await stopDesktopPetTestSession();
+      else testStarted.current = true;
+    }
   }
 
   const [manage, setManage] = useState(false);
   const [diagnose, setDiagnose] = useState(false);
   const testMode = snapshot?.testSession.mode === 'test';
 
-  return (
+  const builtin =
+    !snapshot ||
+    snapshot.rendererMode === 'canvas-procedural' ||
+    snapshot.rendererUnavailableReason === 'renderer-not-installed';
+  const sizeControl = (
+    <PetRange
+      icon={Scaling}
+      label={t('pet.size')}
+      display={`${sizePreview.value}%`}
+      resetLabel={t('pet.defaultSize')}
+      onReset={() => {
+        sizePreview.setValue(100);
+        void run(() => sizePreview.commit(100));
+      }}
+      min={60}
+      max={160}
+      step={5}
+      value={sizePreview.value}
+      disabled={!snapshot || busy}
+      onChange={(e) => sizePreview.setValue(Number(e.target.value))}
+      onPointerUp={(e) => void run(() => sizePreview.commit(Number(e.currentTarget.value)))}
+      onKeyUp={(e) => {
+        if (
+          [
+            'Enter',
+            ' ',
+            'ArrowUp',
+            'ArrowDown',
+            'ArrowLeft',
+            'ArrowRight',
+            'PageUp',
+            'PageDown',
+            'Home',
+            'End',
+          ].includes(e.key)
+        )
+          void run(() => sizePreview.commit(sizePreview.value));
+      }}
+    />
+  );
+  const desktop = (
     <div className="space-y-4">
-      {snapshot?.rendererMode === 'canvas-procedural' ||
-      snapshot?.rendererUnavailableReason === 'renderer-not-installed' ? (
-        <PetAppearance />
-      ) : null}
       {snapshot?.rendererUnavailableReason &&
       snapshot.rendererUnavailableReason !== 'renderer-not-installed' ? (
         <p className="text-sm text-amber-600">
@@ -118,183 +166,73 @@ export function DesktopPetRuntimePanel() {
         </p>
       ) : null}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className="rounded-full bg-muted px-2 py-1">
-            {snapshot?.rendererMode === 'plugin-host'
-              ? t('pet.external')
-              : snapshot?.rendererMode === 'protocol-test'
-                ? t('pet.protocolPreview')
-                : t('pet.builtin', { species: t('pet.species.' + character) })}
-          </span>
-          <span data-testid="desktop-pet-current-phase">
-            {t('pet.phase.' + (snapshot?.target.phase ?? 'idle'))}
-          </span>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <IconCommand
-            primary
-            label={t('pet.show')}
-            icon={<Play size={16} />}
-            busy={busy}
-            disabled={
-              busy ||
-              (snapshot?.rendererMode === 'none' &&
-                (snapshot.host !== null ||
-                  snapshot.rendererUnavailableReason !== 'renderer-not-installed'))
-            }
-            onClick={() => void run(openDesktopPetWindow)}
-          />
-          <IconCommand
-            label={t('pet.hide')}
-            icon={<EyeOff size={16} />}
-            busy={busy}
-            onClick={() => void run(hideDesktopPet)}
-          />
-          <IconCommand
-            label={t('pet.reset')}
-            icon={<RotateCcw size={16} />}
-            busy={busy}
-            onClick={() => void run(resetDesktopPetPosition)}
-          />
-          <IconCommand
-            label={t('pet.close')}
-            icon={<X size={16} />}
-            busy={busy}
-            onClick={() => void run(shutdownDesktopPet)}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            role="switch"
-            aria-checked={!!snapshot?.showOnStartup}
-            disabled={!snapshot || busy}
-            onClick={() => void run(() => setDesktopPetStartup(!snapshot?.showOnStartup))}
-          >
-            {t('pet.startup')}
-            <span
-              aria-hidden="true"
-              className={`inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${snapshot?.showOnStartup ? 'bg-primary' : 'bg-input'}`}
-            >
-              <span
-                className={`h-4 w-4 rounded-full bg-background shadow transition-transform motion-reduce:transition-none ${snapshot?.showOnStartup ? 'translate-x-4' : 'translate-x-0'}`}
-              />
+        <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
+          <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {snapshot?.rendererMode === 'plugin-host'
+                ? t('pet.external')
+                : snapshot?.rendererMode === 'protocol-test'
+                  ? t('pet.protocolPreview')
+                  : t('pet.builtin', { species: t('pet.species.' + character) })}
             </span>
-          </Button>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Label htmlFor="pet-size">{t('pet.size')}</Label>
-          <input
-            className="w-48 max-w-full cursor-pointer accent-primary"
-            type="range"
-            id="pet-size"
-            min={60}
-            max={160}
-            step={5}
-            value={sizePreview.value}
-            disabled={!snapshot || busy}
-            onChange={(e) => sizePreview.setValue(Number(e.target.value))}
-            onPointerUp={(e) => void run(() => sizePreview.commit(Number(e.currentTarget.value)))}
-            onKeyUp={(e) => {
-              if (
-                [
-                  'Enter',
-                  ' ',
-                  'ArrowUp',
-                  'ArrowDown',
-                  'ArrowLeft',
-                  'ArrowRight',
-                  'PageUp',
-                  'PageDown',
-                  'Home',
-                  'End',
-                ].includes(e.key)
-              )
-                void run(() => sizePreview.commit(sizePreview.value));
-            }}
-          />
-          <output className="text-sm tabular-nums">{sizePreview.value}%</output>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || !snapshot}
-            onClick={() => {
-              sizePreview.setValue(100);
-              void run(() => sizePreview.commit(100));
-            }}
-          >
-            {t('pet.defaultSize')}
-          </Button>
-        </div>
-        <p className="text-xs text-muted-foreground">{t('pet.moveHelp')}</p>
-      </section>
-
-      <section className="space-y-3 rounded-xl border p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">{t('pet.aiPreview')}</h3>
-          {testMode && <span className="text-xs text-teal-600">{t('pet.playing')}</span>}
-        </div>
-        <p className="text-xs text-muted-foreground">{t('pet.hint')}</p>
-        <PresetInfo phase={phase} />
-        <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_2fr_auto_auto]">
-          <label className="grid gap-1 text-xs">
-            {t('pet.event')}
-            <select
-              aria-label={t('pet.event')}
-              className="h-9 rounded-lg border bg-background px-2"
-              value={phase}
-              onChange={(e) => setPhase(e.target.value as MascotPhase)}
-            >
-              {TEST_PHASES.map((id) => (
-                <option key={id} value={id}>
-                  {t('pet.phase.' + id)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-xs">
-            <span>
-              {t('pet.bubble')} · {Array.from(bubbleText).length}/{bubbleLimit}
+            <span data-testid="desktop-pet-current-phase">
+              {t('pet.phase.' + (snapshot?.target.phase ?? 'idle'))}
             </span>
-            <Input
-              aria-label={t('pet.bubble')}
-
-              value={bubbleText}
-              placeholder={t('pet.blank')}
-              onChange={(e) => setBubbleText(limitBubble(e.target.value))}
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            <IconCommand
+              primary
+              label={t('pet.show')}
+              icon={<Play size={16} />}
+              busy={busy}
+              disabled={
+                busy ||
+                (snapshot?.rendererMode === 'none' &&
+                  (snapshot.host !== null ||
+                    snapshot.rendererUnavailableReason !== 'renderer-not-installed'))
+              }
+              onClick={() => void run(openDesktopPetWindow)}
             />
-          </label>
-          <label className="grid gap-1 text-xs">
-            {t('pet.duration')}
-            <select
-              aria-label={t('pet.duration')}
-              className="h-9 rounded-lg border bg-background px-2"
-              value={durationMs}
-              onChange={(e) => setDurationMs(Number(e.target.value))}
-            >
-              {[1, 2, 3, 5, 10, 15].map((n) => (
-                <option key={n} value={n * 1000}>
-                  {t('pet.seconds', { count: n })}
-                </option>
-              ))}
-            </select>
-          </label>
-          {testMode ? (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => void run(stopDesktopPetTestSession)}
-            >
-              <Square size={15} />
-              {t('pet.end')}
-            </Button>
-          ) : (
-            <Button disabled={busy || !snapshot} onClick={() => void run(startTest)}>
-              <Play size={15} />
-              {t('pet.try')}
-            </Button>
-          )}
+            <IconCommand
+              label={t('pet.hide')}
+              icon={<EyeOff size={16} />}
+              busy={busy}
+              onClick={() => void run(hideDesktopPet)}
+            />
+            <IconCommand
+              label={t('pet.reset')}
+              icon={<RotateCcw size={16} />}
+              busy={busy}
+              onClick={() => void run(resetDesktopPetPosition)}
+            />
+            <IconCommand
+              label={t('pet.close')}
+              icon={<X size={16} />}
+              busy={busy}
+              onClick={() => void run(shutdownDesktopPet)}
+            />
+          </div>
+        </div>
+        <PetPlacement
+          percent={sizePreview.value}
+          disabled={busy || !snapshot}
+          sizeControl={sizeControl}
+        />
+        <div className="flex items-center gap-3 rounded-2xl border bg-muted/30 p-3">
+          <Power className="size-4 shrink-0 text-teal-700 dark:text-teal-300" />
+          <Label htmlFor="pet-startup" className="flex-1 cursor-pointer text-sm leading-snug">
+            {t('pet.startup')}
+          </Label>
+          <Switch
+            id="pet-startup"
+            aria-label={t('pet.startup')}
+            checked={!!snapshot?.showOnStartup}
+            disabled={!snapshot || busy}
+            onCheckedChange={(v) => void run(() => setDesktopPetStartup(v))}
+          />
         </div>
       </section>
+
       {(snapshot?.rendererMode === 'plugin-host' ||
         snapshot?.host ||
         snapshot?.rendererUnavailableReason?.startsWith('plugin-')) && (
@@ -318,6 +256,69 @@ export function DesktopPetRuntimePanel() {
       {error ? <p className="break-words text-sm text-destructive">{error}</p> : null}
     </div>
   );
+  const test = (
+    <div className="space-y-2">
+      <h3 className="font-medium">{t('pet.studio.real')}</h3>
+      {error && (
+        <p role="alert" className="break-words text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <section className="space-y-3 rounded-xl border p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">{t('pet.aiPreview')}</h3>
+          {testMode && <span className="text-xs text-teal-600">{t('pet.playing')}</span>}
+        </div>
+        <p className="text-xs text-muted-foreground">{t('pet.hint')}</p>
+        <PresetInfo phase={phase} />
+        <div className="grid items-end gap-3 grid-cols-1">
+          <PetSelect
+            label={t('pet.event')}
+            value={phase}
+            onSelect={setPhase}
+            options={TEST_PHASES.map((value) => ({ value, label: t('pet.phase.' + value) }))}
+          />
+          <label className="grid gap-1 text-xs">
+            <span>
+              {t('pet.bubble')} · {Array.from(bubbleText).length}/{bubbleLimit}
+            </span>
+            <Input
+              aria-label={t('pet.bubble')}
+
+              value={bubbleText}
+              placeholder={t('pet.blank')}
+              onChange={(e) => setBubbleText(limitBubble(e.target.value))}
+            />
+          </label>
+          <PetSelect
+            label={t('pet.duration')}
+            value={String(durationMs)}
+            onSelect={(v) => setDurationMs(Number(v))}
+            options={[1, 2, 3, 5, 10, 15].map((n) => ({
+              value: String(n * 1000),
+              label: t('pet.seconds', { count: n }),
+            }))}
+          />
+          {testMode ? (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => void run(stopDesktopPetTestSession)}
+            >
+              <Square size={15} />
+              {t('pet.end')}
+            </Button>
+          ) : (
+            <Button disabled={busy || !snapshot} onClick={() => void run(startTest)}>
+              <Play size={15} />
+              {t('pet.try')}
+            </Button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+  return <PetAppearance desktop={desktop} test={test} builtin={builtin} testing={testMode} />;
 }
 
 function IconCommand({
@@ -338,6 +339,7 @@ function IconCommand({
   return (
     <Button
       type="button"
+      className="h-auto min-w-0 flex-col gap-1 rounded-xl px-1 py-2 text-[11px]"
       variant={primary ? 'default' : 'outline'}
       aria-label={label}
       title={label}
@@ -345,7 +347,7 @@ function IconCommand({
       onClick={onClick}
     >
       {icon}
-      <span>{label}</span>
+      <span className="max-w-full truncate">{label}</span>
     </Button>
   );
 }

@@ -4,11 +4,13 @@ import { useI18n } from '@/i18n';
 import { availableCharacters, useCharacter, type Character } from './characters';
 import { interactionKey, readInteraction, type PetReaction } from '@/domain/petReaction';
 import { ReactionFields } from './PetReactionFields';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Hand, Palette, MessagesSquare, Monitor, ShieldCheck, Check } from 'lucide-react';
+import { PetPortrait } from './PetPortrait';
+import { DesktopPetInputPrivacyPanel } from './DesktopPetInputPrivacyPanel';
 import { coats } from './RedPanda';
 import { coatOptions, isGingerCoat, isDengpaoCoat, useCoat, type PetCoat } from './petCoat';
-import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
-import { createDesktopPetRuntime } from '@/domain/desktopPet';
+import { useStudio, PetStudioStage, StudioActions, StudioMessages } from './PetStudioStage';
 
 function swatch(value: PetCoat) {
   if (isDengpaoCoat(value))
@@ -24,12 +26,39 @@ export function CoatPicker({
   character,
   coat,
   select,
+  portraits = false,
 }: {
   character: Character;
   coat: PetCoat;
   select: (value: PetCoat) => void;
+  portraits?: boolean;
 }) {
   const t = useI18n();
+  if (portraits)
+    return (
+      <div aria-label={t('pet.colors')} className="grid grid-cols-2 gap-3">
+        {coatOptions(character).map((value) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={coat === value}
+            onClick={() => select(value)}
+            className="relative flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-transparent bg-muted/60 px-2 py-3 text-sm font-medium transition-colors hover:bg-accent aria-pressed:border-teal-600 aria-pressed:bg-teal-500/10"
+          >
+            <span className="block h-24 w-full">
+              <PetPortrait character={character} coat={value} />
+            </span>
+            {t('pet.coat.' + value)}
+            {coat === value && (
+              <Check
+                aria-hidden="true"
+                className="absolute right-2 top-2 size-5 rounded-full bg-teal-700 p-0.5 text-white"
+              />
+            )}
+          </button>
+        ))}
+      </div>
+    );
   return (
     <div className="flex flex-wrap gap-1" aria-label={t('pet.colors')}>
       {coatOptions(character).map((value) => (
@@ -52,23 +81,37 @@ export function CoatPicker({
     </div>
   );
 }
-const idle = createDesktopPetRuntime();
-export function PetAppearance() {
+
+const tabs = ['look', 'interact', 'message', 'desktop', 'privacy'] as const;
+const icons = [Palette, Hand, MessagesSquare, Monitor, ShieldCheck];
+export function PetAppearance({
+  desktop,
+  test,
+  builtin = true,
+  testing = false,
+}: {
+  desktop?: ReactNode;
+  test?: ReactNode;
+  builtin?: boolean;
+  testing?: boolean;
+}) {
+  const [tab, open] = useState<(typeof tabs)[number]>('look');
+  const active = !builtin && (tab === 'look' || tab === 'interact') ? 'desktop' : tab;
   const t = useI18n();
   const [character, choose] = useCharacter();
-  const [coat, select, library] = useCoat(character);
+  const [coat, select, library, colors] = useCoat(character);
   const [touch, setTouch] = useState(() => {
     const v = readInteraction();
     return v.action === 'auto'
       ? { ...v, action: 'wave' as const, expression: 'smile' as const }
       : v;
   });
-  const [mode, setMode] = useState<'demo' | 'touch'>('demo');
+  const studio = useStudio(character);
   const [applied, setApplied] = useState(false);
   const [warning, setWarning] = useState(false);
   function change(next: PetReaction) {
     setTouch(next);
-    setMode('touch');
+    studio.play(next.action, next);
     setApplied(false);
   }
   function apply() {
@@ -81,62 +124,128 @@ export function PetAppearance() {
     }
   }
   return (
-    <section className="grid items-center gap-4 rounded-2xl border bg-gradient-to-br from-amber-50 via-orange-50 to-teal-50 p-4 text-stone-800 dark:from-slate-900 dark:via-slate-900 dark:to-teal-950 dark:text-stone-100 sm:grid-cols-[40%_1fr]">
-      <div className="relative mx-auto aspect-square w-full max-w-60">
-        <DesktopPetCanvasRenderer
-          runtime={idle}
-          preview
-          coat={coat}
-          reaction={mode === 'touch' ? touch : undefined}
-        />
-      </div>
-      <div className="space-y-3">
-        <div className="flex items-baseline justify-between">
-          <h3 className="text-lg font-bold">
-            {t('pet.name.' + character)}{' '}
-            <span className="text-xs font-normal opacity-70">{t('pet.species.' + character)}</span>
-          </h3>
-          <button
-            type="button"
-            className="text-xs underline underline-offset-4"
-            onClick={() => setMode('demo')}
-          >
-            {t('pet.demo')}
-          </button>
-        </div>
-        <div className="flex flex-wrap gap-2" aria-label={t('pet.choose')}>
-          {availableCharacters.map((id) => (
-            <button
-              type="button"
-              key={id}
-              aria-pressed={character === id}
-              className="rounded-xl border bg-background/70 px-3 py-2 text-xs text-foreground aria-pressed:border-teal-600 aria-pressed:bg-teal-600 aria-pressed:text-white"
-              onClick={() => choose(id)}
-            >
-              {t('pet.species.' + id)} · {t('pet.name.' + id)}
-            </button>
-          ))}
-        </div>
-        {character === 'calico' ? (
-          <CalicoGallery library={library} />
+    <section className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1.52fr)_minmax(360px,1fr)] lg:h-[clamp(640px,calc(100dvh-144px),980px)]">
+      <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0">
+        {builtin ? (
+          <>
+            <PetStudioStage studio={studio} coat={coat} touch={touch} />
+            <section className="rounded-2xl border bg-card p-3">
+              <div className="mb-2 flex items-baseline justify-between">
+                <h2 className="font-semibold">{t('pet.studio.pets')}</h2>
+                <small className="text-xs text-muted-foreground">{t('pet.studio.keep')}</small>
+              </div>
+              <div className="grid grid-cols-5 gap-2" aria-label={t('pet.choose')}>
+                {availableCharacters.map((id) => (
+                  <button
+                    type="button"
+                    key={id}
+                    aria-pressed={character === id}
+                    onClick={() => {
+                      choose(id);
+                      studio.play('idle');
+                    }}
+                    className="relative flex min-w-0 flex-col items-center gap-1 rounded-xl border border-transparent bg-muted/60 py-2 text-xs hover:bg-accent aria-pressed:border-teal-600 aria-pressed:bg-teal-500/10"
+                  >
+                    <div className="h-[clamp(48px,7vh,82px)] w-full">
+                      <PetPortrait character={id} coat={colors[id]} />
+                    </div>
+                    <span className="sr-only">{t('pet.species.' + id)} · </span>
+                    <b>{t('pet.name.' + id)}</b>
+                    {character === id && (
+                      <Check
+                        size={14}
+                        className="absolute right-1 top-1 rounded-full bg-teal-700 text-white"
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </>
         ) : (
-          coatOptions(character).length > 0 && (
-            <CoatPicker character={character} coat={coat} select={select} />
-          )
+          <div className="rounded-2xl border p-5">{t('pet.studio.disabled')}</div>
         )}
-        <div className="space-y-1.5 rounded-xl bg-background/80 p-3 text-foreground">
-          <h4 className="text-sm font-semibold">{t('pet.preview')}</h4>
-          <ReactionFields value={touch} change={change} />
+      </div>
+      <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border bg-card lg:h-full">
+        <div
+          role="tablist"
+          aria-label={t('nav.petCenter')}
+          className="flex shrink-0 gap-1 overflow-x-auto border-b p-2"
+        >
+          {tabs.map((name, i) => {
+            const Icon = icons[i];
+            return (
+              <button
+                type="button"
+                key={name}
+                role="tab"
+                aria-selected={active === name}
+                disabled={!builtin && i < 2}
+                onClick={() => open(name)}
+                className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-xs disabled:opacity-40 hover:bg-muted aria-selected:bg-teal-500/15 aria-selected:font-semibold aria-selected:text-teal-800 dark:aria-selected:text-teal-200"
+              >
+                <Icon size={15} />
+                {t('pet.studio.' + name)}
+              </button>
+            );
+          })}
+        </div>
+        {testing && active !== 'message' && (
           <button
             type="button"
-            className="text-xs text-teal-700 dark:text-teal-300"
-            onClick={apply}
+            className="bg-amber-100 p-2 text-sm text-amber-950"
+            onClick={() => open('message')}
           >
-            {applied ? t('pet.applied') : t('pet.apply')}
+            {t('pet.playing')} · {t('pet.studio.real')}
           </button>
-          {warning && <span role="alert">{t('pet.saveFailed')}</span>}
+        )}
+        <div role="tabpanel" className="min-w-0 space-y-4 overflow-y-auto p-4">
+          {builtin && (
+            <div hidden={active !== 'look'} className="space-y-3">
+              <h2 className="font-semibold">
+                {t('pet.name.' + character)}{' '}
+                <small className="font-normal text-muted-foreground">
+                  {t('pet.species.' + character)}
+                </small>
+              </h2>
+              {character === 'calico' ? (
+                <CalicoGallery library={library} />
+              ) : coatOptions(character).length > 0 ? (
+                <CoatPicker portraits character={character} coat={coat} select={select} />
+              ) : (
+                <div className="flex flex-col items-center gap-2 rounded-2xl bg-muted/50 p-5 text-sm">
+                  <div className="h-32 w-full">
+                    <PetPortrait character={character} coat={coat} />
+                  </div>
+                  {t('pet.species.' + character)}
+                </div>
+              )}
+            </div>
+          )}
+          {active === 'interact' && (
+            <div className="space-y-1.5 rounded-xl bg-background/80 p-3 text-foreground">
+              <StudioActions studio={studio} />
+              <ReactionFields value={touch} change={change} />
+              <button
+                type="button"
+                className="text-xs text-teal-700 dark:text-teal-300"
+                onClick={apply}
+              >
+                {applied ? t('pet.applied') : t('pet.apply')}
+              </button>
+              {warning && <span role="alert">{t('pet.saveFailed')}</span>}
+            </div>
+          )}
+          {active === 'message' && (
+            <>
+              {builtin && <StudioMessages studio={studio} />}
+              {test}
+            </>
+          )}
+          {active === 'desktop' && desktop}
+          {active === 'privacy' && <DesktopPetInputPrivacyPanel />}
         </div>
-      </div>
+      </section>
     </section>
   );
 }

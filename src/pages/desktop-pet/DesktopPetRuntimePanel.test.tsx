@@ -5,6 +5,8 @@ const api = vi.hoisted(() => ({
   setDesktopPetStartup: vi.fn(),
   getDesktopPetControlSnapshot: vi.fn(),
   getDesktopPetMonitors: vi.fn(),
+  getDesktopPetHome: vi.fn().mockResolvedValue(null),
+  setDesktopPetHome: vi.fn(),
   openDesktopPetProtocolTestWindow: vi.fn(),
   openDesktopPetWindow: vi.fn(),
   hideDesktopPet: vi.fn(),
@@ -64,6 +66,7 @@ describe('DesktopPetRuntimePanel', () => {
     api.getDesktopPetMonitors.mockResolvedValue(monitors);
     api.openDesktopPetProtocolTestWindow.mockResolvedValue(undefined);
     api.openDesktopPetWindow.mockResolvedValue(undefined);
+    api.stopDesktopPetTestSession.mockResolvedValue(liveSnapshot.testSession);
     api.startDesktopPetTestSession.mockResolvedValue({
       ...liveSnapshot.testSession,
       mode: 'test',
@@ -74,8 +77,9 @@ describe('DesktopPetRuntimePanel', () => {
 
   test('saves startup visibility without opening a window', async () => {
     render(<DesktopPetRuntimePanel />);
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
     const toggle = await screen.findByRole('switch', { name: '随软件启动自动显示桌宠' });
-    expect(toggle.parentElement).toBe(
+    expect(toggle.parentElement).not.toBe(
       screen.getByRole('button', { name: '关闭桌宠' }).parentElement
     );
     expect(toggle.querySelector('button')).toBeNull();
@@ -91,7 +95,8 @@ describe('DesktopPetRuntimePanel', () => {
 
   test('keeps the everyday controls and hides protocol tools', async () => {
     render(<DesktopPetRuntimePanel />);
-    await screen.findByText('动作预览');
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
+    await screen.findByText('内置小熊猫');
     for (const name of ['显示桌宠', '隐藏桌宠', '归位桌宠', '关闭桌宠'])
       expect(screen.getByRole('button', { name })).toBeEnabled();
     expect(screen.queryByText('高级设置与状态模拟')).toBeNull();
@@ -103,6 +108,7 @@ describe('DesktopPetRuntimePanel', () => {
   test('reading a saved size never resubmits it to the window', async () => {
     api.getDesktopPetControlSnapshot.mockResolvedValue({ ...liveSnapshot, sizePercent: 115 });
     render(<DesktopPetRuntimePanel />);
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
     await screen.findByText('115%');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(api.setDesktopPetSize).not.toHaveBeenCalled();
@@ -110,7 +116,8 @@ describe('DesktopPetRuntimePanel', () => {
   });
   test('drag previews without saving and persists only on release', async () => {
     render(<DesktopPetRuntimePanel />);
-    await screen.findByText('动作预览');
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
+    await screen.findByText('内置小熊猫');
     const slider = screen.getByRole('slider', { name: '桌宠大小' });
     fireEvent.change(slider, { target: { value: '115' } });
     await waitFor(() => expect(api.previewDesktopPetSize).toHaveBeenCalledWith(115));
@@ -120,19 +127,21 @@ describe('DesktopPetRuntimePanel', () => {
   });
   test('persists a new scale and restores the default without reopening', async () => {
     render(<DesktopPetRuntimePanel />);
-    await screen.findByText('动作预览');
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
+    await screen.findByText('内置小熊猫');
     const slider = screen.getByRole('slider', { name: '桌宠大小' });
     api.getDesktopPetControlSnapshot.mockResolvedValue({ ...liveSnapshot, sizePercent: 135 });
     fireEvent.change(slider, { target: { value: '135' } });
     fireEvent.pointerUp(slider);
     await waitFor(() => expect(api.setDesktopPetSize).toHaveBeenCalledWith(135));
     await waitFor(() => expect(slider).toBeEnabled());
-    fireEvent.click(screen.getByText('恢复默认'));
+    fireEvent.click(screen.getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(api.setDesktopPetSize).toHaveBeenCalledWith(100));
     expect(api.openDesktopPetWindow).not.toHaveBeenCalled();
   });
   test('opens the formal Canvas window when no plugin is installed', async () => {
     render(<DesktopPetRuntimePanel />);
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
     await screen.findByText('内置小熊猫');
 
     fireEvent.click(screen.getByRole('button', { name: '显示桌宠' }));
@@ -148,10 +157,14 @@ describe('DesktopPetRuntimePanel', () => {
       rendererUnavailableReason: null,
     });
     render(<DesktopPetRuntimePanel />);
-    await screen.findByText('动作预览');
-    fireEvent.change(screen.getByLabelText('AI 事件'), { target: { value: 'waiting' } });
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
+    await screen.findByText('内置小熊猫');
+    fireEvent.click(screen.getByRole('tab', { name: '消息' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'AI 事件' }));
+    fireEvent.click(screen.getByRole('option', { name: '等待输入' }));
     fireEvent.change(screen.getByLabelText('气泡内容'), { target: { value: '等待确认' } });
-    fireEvent.change(screen.getByLabelText('展示时长'), { target: { value: '5000' } });
+    fireEvent.click(screen.getByRole('combobox', { name: '展示时长' }));
+    fireEvent.click(screen.getByRole('option', { name: '5 秒' }));
     fireEvent.click(screen.getByRole('button', { name: '预览通知' }));
     await waitFor(() =>
       expect(api.startDesktopPetTestSession).toHaveBeenCalledWith('waiting', '等待确认', 5000)
@@ -175,6 +188,7 @@ describe('DesktopPetRuntimePanel', () => {
       rendererUnavailableReason: 'plugin-failed-host-failed',
     });
     render(<DesktopPetRuntimePanel />);
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
 
     expect(await screen.findByText('plugin-failed-host-failed')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '显示桌宠' })).toBeDisabled();
@@ -193,10 +207,62 @@ describe('DesktopPetRuntimePanel', () => {
       },
     });
     render(<DesktopPetRuntimePanel />);
+    fireEvent.click(await screen.findByRole('tab', { name: '桌面' }));
 
+    fireEvent.click(screen.getByRole('tab', { name: '消息' }));
     expect(await screen.findByText('预览中')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '结束预览' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('tab', { name: '桌面' }));
+    await screen.findByRole('button', { name: /拖动桌宠/ });
     expect(screen.queryByLabelText('显示器')).toBeNull();
     expect(screen.getByRole('slider', { name: '桌宠大小' })).toBeInTheDocument();
   });
+});
+
+test('真实测试失败在消息面板就地显示错误，不用切换桌面页', async () => {
+  api.getDesktopPetControlSnapshot.mockResolvedValue(liveSnapshot);
+  api.startDesktopPetTestSession.mockRejectedValueOnce(new Error('PET_TEST_FAILED'));
+  render(<DesktopPetRuntimePanel />);
+  fireEvent.click(await screen.findByRole('tab', { name: '消息' }));
+  const start = screen.getByRole('button', { name: '预览通知' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  expect(await screen.findByRole('alert')).toHaveTextContent('PET_TEST_FAILED');
+});
+test('桌面测试启动中离开中心，返回的会话也会停止', async () => {
+  api.stopDesktopPetTestSession.mockClear();
+  api.getDesktopPetControlSnapshot.mockResolvedValue(liveSnapshot);
+  let finish!: () => void;
+  api.startDesktopPetTestSession.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = () => resolve({ ...liveSnapshot.testSession, mode: 'test' });
+    })
+  );
+  const v = render(<DesktopPetRuntimePanel />);
+  fireEvent.click(await screen.findByRole('tab', { name: '消息' }));
+  const start = screen.getByRole('button', { name: '预览通知' });
+  await waitFor(() => expect(start).toBeEnabled());
+  fireEvent.click(start);
+  v.unmount();
+  finish();
+  await waitFor(() => expect(api.stopDesktopPetTestSession).toHaveBeenCalledTimes(1));
+});
+
+test('预览缩放只在舞台工具栏，真实大小和定位在同一张卡内', async () => {
+  api.getDesktopPetControlSnapshot.mockResolvedValue(liveSnapshot);
+  api.previewDesktopPetSize.mockClear();
+  api.setDesktopPetSize.mockClear();
+  render(<DesktopPetRuntimePanel />);
+  const zoom = await screen.findByRole('slider', { name: '预览缩放' });
+  expect(zoom.closest('[role=toolbar]')).not.toBeNull();
+  fireEvent.change(zoom, { target: { value: '70' } });
+  fireEvent.click(screen.getByRole('tab', { name: '桌面' }));
+  const size = screen.getByRole('slider', { name: '桌宠大小' });
+  expect(zoom.closest('[role=tabpanel]')).toBeNull();
+  expect(size).toHaveValue('100');
+  expect(size.closest('section')).toContainElement(
+    await screen.findByRole('button', { name: /拖动桌宠/ })
+  );
+  expect(api.previewDesktopPetSize).not.toHaveBeenCalled();
+  expect(api.setDesktopPetSize).not.toHaveBeenCalled();
 });

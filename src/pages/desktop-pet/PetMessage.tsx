@@ -1,40 +1,44 @@
-import { useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { limitBubble } from '@/domain/petReaction';
 import type { MascotIntent } from '@/domain/mascotEvent';
 import { makeSignal, resolveScene, type MessageAnchor } from './petScene';
-import { layout } from './petAttention';
+import { layout, messagePlacement } from './petAttention';
 import type { Character } from './characters';
-
-// 每条通知仅选一次方向。只在布局变化时测量，不让文本跟随头部晃动。
+import { measure, wrap, oval, font, glyphs, palette } from './petLettering';
+import type { StudioSession } from './petPreview';
+export type MessageFrame = (now: number) => void;
+const clamp = (v: number) => Math.max(0, Math.min(1, v));
+const ease = (v: number) => {
+  const n = clamp(v);
+  return n * n * (3 - 2 * n);
+};
 export function PetMessage({
   intent,
   text,
   anchor,
   character,
   mouse,
+  studio,
+  folded = false,
+  frame,
+  still = false,
 }: {
   intent: MascotIntent;
   text: string;
   anchor: MutableRefObject<MessageAnchor | null>;
   character: Character;
   mouse: boolean;
+  studio?: StudioSession;
+  folded?: boolean;
+  frame?: MutableRefObject<MessageFrame | null>;
+  still?: boolean;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const outer = useRef<HTMLDivElement>(null),
+    paper = useRef<SVGGElement>(null);
   const [right] = useState(() => mouse || character === 'doudou');
-  const [compact, setCompact] = useState(false);
-  const [expired, setExpired] = useState(false);
-  // 原生结束事件有时晚于绝对期限。只设一个到期回调，无轮询。
-  useLayoutEffect(() => {
-    const left = intent.expiresAt
-      ? Date.parse(intent.expiresAt) - Date.now()
-      : (intent.durationMs ?? 3000);
-    if (left <= 0) {
-      setExpired(true);
-      return;
-    }
-    const timer = window.setTimeout(() => setExpired(true), left);
-    return () => window.clearTimeout(timer);
-  }, [intent.eventId, intent.expiresAt, intent.durationMs]);
+  const [low] = useState(folded);
+  const [narrow, resize] = useState(false);
+  const [expired, expire] = useState('');
   const event = makeSignal(intent, 0, 0);
   const content =
     event.reaction.showText === false || event.reaction.messageStyle === 'symbol'
@@ -46,55 +50,199 @@ export function PetMessage({
     life: 'sit',
     reduced: false,
   }).mark;
-  const kind = content ? layout({ ...event, text: content }) : 'symbol';
-  const side = kind === 'bubble' && !compact ? (right ? 'right' : 'left') : 'center';
-  useLayoutEffect(() => {
-    const node = ref.current,
-      box = node?.parentElement;
-    anchor.current = null;
-    if (expired || !node || !box || !content) return;
-    const measure = () => {
-      const rect = box.getBoundingClientRect(),
-        m = node.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      setCompact(rect.width < 144 || (rect.width < 210 && Array.from(content).length > 8));
-      const clamp = (v: number) => Math.max(-1, Math.min(1, v));
-      anchor.current = {
-        id: intent.eventId,
-        side: side === 'center' ? 0 : right ? 1 : -1,
-        x: clamp(((m.left + m.width / 2 - rect.left) / rect.width - 0.5) * 2.8),
-        y: clamp(((m.top + m.height / 2 - rect.top) / rect.height) * 2 - 1.12),
-      };
+  const tool = intent.phase === 'tool';
+  const kind = !content
+    ? 'symbol'
+    : (tool && (!event.reaction.messageStyle || event.reaction.messageStyle === 'auto')) ||
+        (narrow && Array.from(content).length > 8)
+      ? 'strip'
+      : layout({ ...event, text: content });
+  const side = kind === 'bubble' ? (right ? 1 : -1) : 0;
+  const size = kind === 'strip' ? 14.5 : 16.8;
+  const { lines, w, h } = useMemo(() => {
+    const cap = side ? 222 : 282,
+      gap = side ? 56 : 47;
+    const lines = wrap(content, size, cap - gap);
+    const width =
+      tool && !side
+        ? 282
+        : Math.max(100, Math.ceil(Math.max(...lines.map((line) => measure(line, size))) + gap));
+    return {
+      lines,
+      w: content ? Math.min(cap, width) : 36,
+      h: !content ? 34 : tool && !side ? 46 : lines.length > 1 ? Math.ceil(size * 2.28 + 10) : 39,
     };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(box);
-    observer?.observe(node);
-    window.addEventListener('resize', measure);
+  }, [content, size, side, tool]);
+  const x = side ? Math.max(w / 2 + 13, Math.min(320 - w / 2 - 13, 160 + side * 73)) : 160,
+    y = messagePlacement(character, low, h);
+  const symbol = mark || (event.reaction.messageStyle === 'symbol' ? '…' : '');
+  const valid = expired !== intent.eventId && !!(content || symbol);
+  const start = useRef<number>();
+  useLayoutEffect(() => {
+    const box = outer.current?.parentElement;
+    if (!box || !valid) return;
+    const measureBox = () => {
+      const rect = box.getBoundingClientRect();
+      if (rect.width) resize(rect.width < 210);
+    };
+    measureBox();
+    const ob = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measureBox);
+    ob?.observe(box);
+    return () => ob?.disconnect();
+  }, [valid]);
+  useLayoutEffect(() => {
+    anchor.current =
+      valid && content
+        ? { id: intent.eventId, side, x: ((x - 160) * 2.8) / 320, y: (2 * (y + 68)) / 368 - 1.12 }
+        : null;
     return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
       anchor.current = null;
     };
-  }, [intent.eventId, anchor, side, content, right, expired]);
-  if (expired || (!content && !mark)) return null;
-  const color =
-    intent.phase === 'failed'
-      ? 'bg-red-50 text-red-950 border-red-200'
-      : mark === '?'
-        ? 'bg-amber-50 text-amber-950 border-amber-300'
-        : 'bg-teal-50 text-teal-950 border-teal-200';
+  }, [anchor, intent.eventId, side, x, y, valid, content]);
+  useLayoutEffect(() => {
+    const now = studio?.now ?? performance.now(),
+      signal = makeSignal(intent, now, Date.now());
+    const duration = signal.until - now;
+    if (duration <= 0) {
+      expire(intent.eventId);
+      return;
+    }
+    const first = start.current ?? now;
+    start.current = first;
+    const end = () => expire(intent.eventId);
+    const timer = studio ? undefined : window.setTimeout(end, duration);
+    const tick = (at: number) => {
+      const el = paper.current;
+      if (!el) return;
+      const remaining = signal.until - at;
+      if (remaining <= 0) {
+        if (studio) end();
+        if (frame) frame.current = null;
+        return;
+      }
+      const age = at - first,
+        instant = still || duration < 600;
+      const appear = instant ? 1 : ease((age - 50) / 126),
+        fade = instant ? 1 : ease(remaining / 216);
+      const bounce = instant
+        ? 0
+        : Math.sin(Math.PI * clamp((age - 126) / 201)) * (side ? 0.105 : 0.022);
+      const k = (0.65 + 0.35 * appear + bounce) * (0.87 + 0.13 * fade);
+      const angle = instant || !side ? 0 : Math.sin(age / 68) * 3.6 * (1 - ease(age / 385));
+      const tr = `translate(0 ${(1 - appear) * 9 - (1 - fade) * 6}) rotate(${angle}) scale(${k})`,
+        alpha = String(appear * fade);
+      if (el.getAttribute('opacity') !== alpha) el.setAttribute('opacity', alpha);
+      if (el.getAttribute('transform') !== tr) el.setAttribute('transform', tr);
+    };
+    if (frame) {
+      frame.current = tick;
+      tick(now);
+    }
+    return () => {
+      window.clearTimeout(timer);
+      if (frame && frame.current === tick) frame.current = null;
+    };
+  }, [intent.eventId, intent.durationMs, intent.expiresAt, studio, frame, still]);
+  if (!valid) return null;
+  const type =
+    mark === '?'
+      ? 'waiting'
+      : mark === '!'
+        ? 'failed'
+        : mark === '✓'
+          ? 'done'
+          : tool
+            ? 'tool'
+            : 'thinking';
+  const curved = !!side && lines.length === 1,
+    d = oval(w, h);
+  const black = '#28232b';
   return (
     <div
-      ref={ref}
+      ref={outer}
+      data-y={y}
       data-message={kind}
-      data-side={side}
+      data-side={side < 0 ? 'left' : side > 0 ? 'right' : 'center'}
       title={content || undefined}
-      className={`pointer-events-none absolute top-[1%] flex w-fit items-center gap-1 border px-1.5 py-0.5 text-center font-medium leading-tight shadow-sm ${color} ${side === 'left' ? 'left-[4%] max-w-[72%] rounded-xl rounded-br-sm' : side === 'right' ? 'right-[4%] max-w-[72%] rounded-xl rounded-bl-sm' : 'inset-x-[3%] mx-auto max-w-[94%] rounded-lg'}`}
-      style={{ fontSize: 'clamp(9px, 4.6cqw, 14px)' }}
+      className="pointer-events-none absolute inset-0"
     >
-      {mark && <b>{mark}</b>}
-      {content && <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">{content}</span>}
+      <span className="block size-full" role="img" aria-label={content || symbol}>
+        {!content && <span className="sr-only">{symbol}</span>}
+        <svg
+          aria-hidden="true"
+          viewBox="0 -68 320 368"
+          preserveAspectRatio="xMidYMax meet"
+          className="size-full"
+        >
+          <g transform={`translate(${x} ${y})`}>
+            <g ref={paper} data-paper="" strokeLinecap="round" strokeLinejoin="round">
+              <g stroke={black} strokeWidth="2.9" fill="#fffefb">
+                {curved ? (
+                  <>
+                    <path d={d} />
+                    <path
+                      transform="translate(1 -.8) rotate(1.2) scale(.99 .965)"
+                      fill="none"
+                      strokeWidth="1"
+                      d={d}
+                    />
+                  </>
+                ) : (
+                  <rect x={-w / 2} y={-h / 2} width={w} height={h} rx="14" />
+                )}
+                {curved && (
+                  <g data-trail="" strokeWidth="2">
+                    <circle cx={-side * w * 0.21} cy={h / 2 + 5} r="3.8" />
+                    <circle
+                      cx={-side * (w * 0.21 + 7)}
+                      cy={h / 2 + 12.2}
+                      r="2.1"
+                      strokeWidth="1.5"
+                    />
+                  </g>
+                )}
+              </g>
+              {curved && mark === '?' && (
+                <path
+                  d={`M${-w / 2 - 2} -10l-4 -6M${-w / 2 + 3} -15l-2 -6`}
+                  stroke="#ffd782"
+                  strokeWidth="2.4"
+                />
+              )}
+              <g transform={`translate(${content ? -w / 2 + (curved ? 25 : 19) : 0} 0)`}>
+                <circle r="10" fill={palette[type][2]} />
+                <path
+                  d={glyphs[type]}
+                  stroke={black}
+                  fill="none"
+                  strokeWidth={type === 'thinking' ? 3 : 2.2}
+                />
+              </g>
+              {lines.map((line, i) => (
+                <text
+                  key={i}
+                  textAnchor="middle"
+                  x="10"
+                  y={(i - (lines.length - 1) / 2) * size * 1.1 + size * 0.34}
+                  fill={black}
+                  fontFamily={font}
+                  fontWeight="800"
+                  fontSize={size}
+                >
+                  {line}
+                </text>
+              ))}
+              {tool && content && (
+                <path
+                  d={`M${-w / 2 + 16} ${h / 2 - 4}h${w - 32}`}
+                  stroke="#9dc7ee"
+                  strokeWidth="2"
+                />
+              )}
+            </g>
+          </g>
+        </svg>
+      </span>
     </div>
   );
 }

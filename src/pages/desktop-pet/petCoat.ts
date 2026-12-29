@@ -80,5 +80,14 @@ export function useCoat(character: Character) {
           : panda,
     select,
     library,
+    {
+      panda,
+      ginger,
+      dengpao,
+      calico: library.current,
+      doudou: panda,
+      corgi: panda,
+      yellowDog: panda,
+    },
   ] as const;
 }

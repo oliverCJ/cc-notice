@@ -191,3 +191,7 @@ export function reportDesktopPetStatus(
 export function shutdownDesktopPet(): Promise<void> {
   return invoke<void>('shutdown_desktop_pet');
 }
+
+export type PetHome = { monitorId:string; x:number; y:number };
+export const getDesktopPetHome=()=>invoke<PetHome|null>('get_desktop_pet_home');
+export const setDesktopPetHome=(home:PetHome|null)=>invoke<void>('set_desktop_pet_home',{home});

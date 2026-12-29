@@ -50,15 +50,16 @@ describe('SettingsHubPage', () => {
     expect(screen.queryByTestId('desktop-pet-settings')).not.toBeInTheDocument();
   });
 
-  test('switches desktop notice and desktop pet settings independently', () => {
+  test('switches only between general and desktop notice settings', () => {
     render(<SettingsHubPage {...props} />);
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: '桌面提示' }), { button: 0 });
     expect(screen.getByRole('button', { name: '新建桌面提示' })).toBeInTheDocument();
     expect(screen.queryByTestId('general-settings')).not.toBeInTheDocument();
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: '桌宠' }), { button: 0 });
-    expect(screen.getByTestId('desktop-pet-settings')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: '桌宠' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: '通用设置' }), { button: 0 });
+    expect(screen.getByTestId('general-settings')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '新建桌面提示' })).not.toBeInTheDocument();
   });
 
@@ -117,11 +118,10 @@ describe('SettingsHubPage', () => {
     await waitFor(() => expect(onPreviewDesktopNoticeInstance).toHaveBeenCalledWith('desk-1'));
   });
 
-  test('opens the desktop pet tab when requested by desktop pet navigation', () => {
-    render(<SettingsHubPage {...props} initialTab="desktop-pet" />);
-
-    expect(screen.getByTestId('desktop-pet-settings')).toBeInTheDocument();
-    expect(screen.queryByTestId('general-settings')).not.toBeInTheDocument();
+  test('桌宠入口迁出后仍可直接打开桌面提示', () => {
+    render(<SettingsHubPage {...props} initialTab="desktop-notice" />);
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '新建桌面提示' })).toBeInTheDocument();
   });
 
   test('keeps primary tabs horizontally scrollable in narrow containers', () => {

@@ -1,4 +1,5 @@
 import {
+  PawPrint,
   Rocket,
   Activity,
   Cpu,
@@ -20,6 +21,7 @@ export type PageId =
   | 'monitor'
   | 'devices'
   | 'rules'
+  | 'pet-center'
   | 'hook-settings'
   | 'firmware'
   | 'diagnostics'
@@ -165,6 +167,7 @@ export const navItems: NavItem[] = [
   { id: 'devices', labelKey: 'nav.devices', icon: Cpu, isHidden: false },
   { id: 'firmware', labelKey: 'nav.firmware', icon: HardDrive, isHidden: false },
   { id: 'settings', labelKey: 'nav.settings', icon: Sliders },
+  { id: 'pet-center', labelKey: 'nav.petCenter', icon: PawPrint },
   { id: 'debug', labelKey: 'nav.debug', icon: Bug },
 ];
 

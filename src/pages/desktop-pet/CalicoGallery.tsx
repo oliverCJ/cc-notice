@@ -58,7 +58,7 @@ export function QuickCalico({ library: l }: { library: CalicoLibrary }) {
 }
 export function CalicoGallery({ library: l }: { library: CalicoLibrary }) {
   const t = useI18n();
-  const [open, expand] = useState(false),
+  const [open, expand] = useState(true),
     [tab, show] = useState<(typeof tabs)[number]>('featured'),
     [pool, replace] = useState<CalicoChoice[]>([]),
     [page, setPage] = useState(0),

@@ -7,6 +7,7 @@ export const zhMessages = {
     setup: '接入配置',
     hookSettings: 'Hook 设置',
     rules: 'AI事件映射',
+    petCenter: '桌宠中心',
     monitor: '运行监控',
     diagnostics: '诊断中心',
     devices: '设备',

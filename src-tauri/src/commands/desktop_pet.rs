@@ -6,6 +6,7 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::app_services::desktop_pet_position::{self, PetHome};
 use crate::app_services::desktop_surface_service::{
     clamp_surface_bounds, fit_pet, DesktopSurfaceBounds, DesktopSurfaceConfig,
     DesktopSurfaceHitRegion, DesktopSurfaceMonitor, DesktopSurfaceState, DesktopSurfaceVisibility,
@@ -20,13 +21,13 @@ use crate::app_services::mascot_plugin_host::{
 use crate::app_services::mascot_plugin_service::InstalledMascotPackage;
 use crate::core::mascot_event::MascotPhase;
 use crate::core::mascot_plugin::MascotPluginState;
+use crate::infrastructure::app_paths::app_home_dir;
 use crate::AppState;
 
 const DESKTOP_PET_WINDOW_LABEL: &str = "desktop-pet";
 const DESKTOP_PET_PROTOCOL_TEST_WINDOW_LABEL: &str = "desktop-pet-protocol-test";
 const DESKTOP_PET_SURFACE_ID: &str = "desktop-pet";
 const DESKTOP_PET_RENDERER_NOT_AVAILABLE: &str = "DESKTOP_PET_RENDERER_NOT_AVAILABLE";
-const DESKTOP_PET_WINDOW_SIZE: u32 = 320;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -310,7 +311,11 @@ fn fit_open_pet(
             None => clamp_surface_bounds(current, area),
         };
         if percent.is_none() {
-            let id = monitor_key(&monitor);
+            let id = monitor_views(app)?
+                .into_iter()
+                .find(|m| m.work_area == area)
+                .map(|m| m.id)
+                .unwrap_or_else(|| monitor_key(&monitor));
             let mut service = state
                 .desktop_surface_service
                 .lock()
@@ -349,14 +354,9 @@ pub fn set_desktop_pet_startup(enabled: bool) -> Result<(), String> {
 
 #[tauri::command]
 pub fn desktop_pet_monitors(app: tauri::AppHandle) -> Result<Vec<DesktopPetMonitorView>, String> {
-    let primary = app.primary_monitor().map_err(|error| error.to_string())?;
-    let primary_key = primary.as_ref().map(monitor_key);
-    let mut monitors = app
-        .available_monitors()
-        .map_err(|error| error.to_string())?
-        .iter()
-        .map(|monitor| monitor_view(monitor, primary_key.as_deref()))
-        .collect::<Vec<_>>();
+    let mut monitors = monitor_views(&app)?;
+    #[cfg(target_os = "macos")]
+    name_mac_displays(&app, &mut monitors);
     monitors.sort_by(|left, right| {
         right
             .primary
@@ -364,6 +364,116 @@ pub fn desktop_pet_monitors(app: tauri::AppHandle) -> Result<Vec<DesktopPetMonit
             .then(left.name.cmp(&right.name))
     });
     Ok(monitors)
+}
+
+// 只在前端请求列表时查询系统名称。不能用可翻译/可重复的名称替换已有偏好 ID。
+#[cfg(target_os = "macos")]
+fn name_mac_displays(app: &tauri::AppHandle, monitors: &mut [DesktopPetMonitorView]) {
+    use objc2::MainThreadMarker;
+    use objc2_app_kit::NSScreen;
+    fn labels(mtm: MainThreadMarker) -> Vec<(DesktopSurfaceBounds, String)> {
+        if !objc2::available!(macos = 10.15) {
+            return Vec::new();
+        }
+        let screens = NSScreen::screens(mtm);
+        let Some(primary) = screens.firstObject() else {
+            return Vec::new();
+        };
+        let top = primary.frame().size.height;
+        screens
+            .iter()
+            .map(|screen| {
+                let frame = screen.visibleFrame();
+                let k = screen.backingScaleFactor();
+                let area = DesktopSurfaceBounds {
+                    x: (frame.origin.x * k).round() as i32,
+                    y: ((top - frame.origin.y - frame.size.height) * k).round() as i32,
+                    width: (frame.size.width * k).round() as u32,
+                    height: (frame.size.height * k).round() as u32,
+                };
+                (area, screen.localizedName().to_string())
+            })
+            .collect()
+    }
+    let names = if let Some(mtm) = MainThreadMarker::new() {
+        labels(mtm)
+    } else {
+        let (tx, rx) = std::sync::mpsc::channel();
+        if app
+            .run_on_main_thread(move || {
+                let _ = tx.send(MainThreadMarker::new().map(labels).unwrap_or_default());
+            })
+            .is_err()
+        {
+            return;
+        }
+        rx.recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap_or_default()
+    };
+    for m in monitors {
+        let b = m.work_area;
+        let mut matches = names.iter().filter(|(a, n)| {
+            !n.trim().is_empty()
+                && a.x.abs_diff(b.x) <= 1
+                && a.y.abs_diff(b.y) <= 1
+                && a.width.abs_diff(b.width) <= 1
+                && a.height.abs_diff(b.height) <= 1
+        });
+        if let Some((_, name)) = matches.next() {
+            if matches.next().is_none() {
+                m.name = name.clone()
+            }
+        }
+    }
+}
+
+// 同名显示器用工作区原点区分。布局改变而无法唯一匹配时不猜测旧屏幕。
+fn monitor_views(app: &tauri::AppHandle) -> Result<Vec<DesktopPetMonitorView>, String> {
+    let primary = app.primary_monitor().map_err(|e| e.to_string())?;
+    let screens = app.available_monitors().map_err(|e| e.to_string())?;
+    Ok(screens
+        .iter()
+        .map(|screen| {
+            let mut v = monitor_view(screen, None);
+            v.primary = primary
+                .as_ref()
+                .is_some_and(|m| m.position() == screen.position() && m.size() == screen.size());
+            if screens.iter().filter(|m| monitor_key(m) == v.id).count() > 1 {
+                v.id = format!("{}@{},{}", v.id, v.work_area.x, v.work_area.y);
+                v.name = format!("{} ({}, {})", v.name, v.work_area.x, v.work_area.y);
+            }
+            v
+        })
+        .collect())
+}
+fn surface_monitors(app: &tauri::AppHandle) -> Result<Vec<DesktopSurfaceMonitor>, String> {
+    Ok(monitor_views(app)?
+        .into_iter()
+        .map(|v| DesktopSurfaceMonitor {
+            id: v.id,
+            work_area: v.work_area,
+            scale_factor_milli: v.scale_factor_milli,
+            primary: v.primary,
+        })
+        .collect())
+}
+#[tauri::command]
+pub fn get_desktop_pet_home() -> Result<Option<PetHome>, String> {
+    Ok(desktop_pet_position::load(&app_home_dir()?))
+}
+#[tauri::command]
+pub fn set_desktop_pet_home(app: tauri::AppHandle, home: Option<PetHome>) -> Result<(), String> {
+    if let Some(v) = &home {
+        if monitor_views(&app)?
+            .iter()
+            .filter(|m| m.id == v.monitor_id)
+            .count()
+            != 1
+        {
+            return Err("desktop pet monitor is not uniquely available".into());
+        }
+    }
+    desktop_pet_position::save(&app_home_dir()?, home.as_ref())
 }
 
 fn update_eye_origin(app: &tauri::AppHandle, state: &AppState) {
@@ -474,21 +584,31 @@ pub fn reset_desktop_pet_position(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
 ) -> Result<(), String> {
-    ensure_desktop_pet_surface(&app, &state)?;
-    let bounds = default_desktop_pet_bounds(&app);
-    state
-        .desktop_surface_service
-        .lock()
-        .map_err(|error| error.to_string())?
-        .update_bounds(DESKTOP_PET_SURFACE_ID, bounds)?;
+    // 不调用 ensure/show；归位时隐藏的窗口必须继续隐藏。
+    let monitors = surface_monitors(&app)?;
+    let (screen, bounds) =
+        desktop_pet_position::resolve(&monitors, get_desktop_pet_home()?.as_ref(), pet_size())
+            .ok_or("display unavailable")?;
+    {
+        let mut service = state
+            .desktop_surface_service
+            .lock()
+            .map_err(|e| e.to_string())?;
+        if service.state(DESKTOP_PET_SURFACE_ID).is_some() {
+            service.select_monitor(DESKTOP_PET_SURFACE_ID, &screen.id)?;
+            service.update_bounds(DESKTOP_PET_SURFACE_ID, bounds)?;
+            service.reconcile_monitors(DESKTOP_PET_SURFACE_ID, &monitors)?;
+        }
+    }
     for label in [
         DESKTOP_PET_WINDOW_LABEL,
         DESKTOP_PET_PROTOCOL_TEST_WINDOW_LABEL,
     ] {
         if let Some(window) = app.get_webview_window(label) {
-            apply_desktop_pet_window_state(&window, bounds)?;
+            apply_desktop_pet_window_state(&window, bounds, screen.scale_factor_milli)?;
         }
     }
+    update_eye_origin(&app, &state);
     Ok(())
 }
 
@@ -509,13 +629,17 @@ pub fn set_desktop_pet_monitor(
     state: tauri::State<'_, AppState>,
     request: SetDesktopPetMonitorRequest,
 ) -> Result<(), String> {
-    let monitor = app
-        .available_monitors()
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .find(|monitor| monitor_key(monitor) == request.monitor_id)
-        .ok_or_else(|| "desktop pet monitor not found".to_string())?;
-    let bounds = desktop_pet_bounds_for_monitor(&monitor);
+    let monitors = surface_monitors(&app)?;
+    let home = PetHome {
+        monitor_id: request.monitor_id.clone(),
+        x: 1.,
+        y: 1.,
+    };
+    if monitors.iter().filter(|m| m.id == home.monitor_id).count() != 1 {
+        return Err("desktop pet monitor not found".into());
+    }
+    let (screen, bounds) = desktop_pet_position::resolve(&monitors, Some(&home), pet_size())
+        .ok_or("display unavailable")?;
     {
         let mut service = state
             .desktop_surface_service
@@ -523,13 +647,14 @@ pub fn set_desktop_pet_monitor(
             .map_err(|error| error.to_string())?;
         service.select_monitor(DESKTOP_PET_SURFACE_ID, &request.monitor_id)?;
         service.update_bounds(DESKTOP_PET_SURFACE_ID, bounds)?;
+        service.reconcile_monitors(DESKTOP_PET_SURFACE_ID, &monitors)?;
     }
     for label in [
         DESKTOP_PET_WINDOW_LABEL,
         DESKTOP_PET_PROTOCOL_TEST_WINDOW_LABEL,
     ] {
         if let Some(window) = app.get_webview_window(label) {
-            apply_desktop_pet_window_state(&window, bounds)?;
+            apply_desktop_pet_window_state(&window, bounds, screen.scale_factor_milli)?;
         }
     }
     Ok(())
@@ -582,7 +707,7 @@ pub fn report_desktop_pet_status(
             let Some(window) = app.get_webview_window(label) else {
                 return Ok(());
             };
-            apply_desktop_pet_window_state(&window, surface.bounds)?;
+            apply_desktop_pet_window_state(&window, surface.bounds, surface.scale_factor_milli)?;
             window.show().map_err(|error| error.to_string())?;
             if renderer == "canvas-procedural" {
                 update_eye_origin(&app, &state);
@@ -854,7 +979,7 @@ fn open_desktop_pet_webview(
 ) -> Result<(), String> {
     let surface = ensure_desktop_pet_surface(app, state)?;
     if let Some(window) = app.get_webview_window(label) {
-        apply_desktop_pet_window_state(&window, surface.bounds)?;
+        apply_desktop_pet_window_state(&window, surface.bounds, surface.scale_factor_milli)?;
         window.show().map_err(|error| error.to_string())?;
         let _ = window.emit_to(label, "cc-notice://pet-visible", true);
         return Ok(());
@@ -872,7 +997,7 @@ fn open_desktop_pet_webview(
         .visible(false)
         .build()
         .map_err(|error| error.to_string())?;
-    apply_desktop_pet_window_state(&window, surface.bounds)?;
+    apply_desktop_pet_window_state(&window, surface.bounds, surface.scale_factor_milli)?;
     Ok(())
 }
 
@@ -880,34 +1005,28 @@ fn ensure_desktop_pet_surface(
     app: &tauri::AppHandle,
     state: &tauri::State<'_, AppState>,
 ) -> Result<DesktopSurfaceState, String> {
-    let primary = app.primary_monitor().map_err(|error| error.to_string())?;
-    let primary_key = primary.as_ref().map(monitor_key);
-    let monitors = app
-        .available_monitors()
-        .map_err(|error| error.to_string())?
-        .iter()
-        .map(|monitor| {
-            let view = monitor_view(monitor, primary_key.as_deref());
-            DesktopSurfaceMonitor {
-                id: view.id,
-                work_area: view.work_area,
-                scale_factor_milli: view.scale_factor_milli,
-                primary: view.primary,
-            }
-        })
-        .collect::<Vec<_>>();
+    let monitors = surface_monitors(app)?;
+    // 通用 surface 会从磁盘恢复上次边界；仅在进程中没有宠物窗口时用默认偏好覆盖。
+    let fresh = app.get_webview_window(DESKTOP_PET_WINDOW_LABEL).is_none()
+        && app
+            .get_webview_window(DESKTOP_PET_PROTOCOL_TEST_WINDOW_LABEL)
+            .is_none();
+    let preferred = get_desktop_pet_home().unwrap_or_default();
+    let (monitor, bounds) =
+        desktop_pet_position::resolve(&monitors, preferred.as_ref(), pet_size())
+            .ok_or("display unavailable")?;
     let mut service = state
         .desktop_surface_service
         .lock()
         .map_err(|error| error.to_string())?;
-    if service.state(DESKTOP_PET_SURFACE_ID).is_none() {
+    if fresh || service.state(DESKTOP_PET_SURFACE_ID).is_none() {
         service.register(DesktopSurfaceConfig {
             id: DESKTOP_PET_SURFACE_ID.to_string(),
             transparent: true,
             always_on_top: true,
             skip_taskbar: true,
-            selected_monitor_id: Some("primary".to_string()),
-            bounds: default_desktop_pet_bounds(app),
+            selected_monitor_id: Some(monitor.id.clone()),
+            bounds,
         });
     }
     if !monitors.is_empty() {
@@ -929,36 +1048,31 @@ fn ensure_desktop_pet_surface(
 fn apply_desktop_pet_window_state(
     window: &WebviewWindow,
     bounds: DesktopSurfaceBounds,
+    target_scale_milli: u32,
 ) -> Result<(), String> {
-    window
-        .set_size(PhysicalSize::new(bounds.width, bounds.height))
-        .map_err(|error| error.to_string())?;
-    window
-        .set_position(PhysicalPosition::new(bounds.x, bounds.y))
-        .map_err(|error| error.to_string())?;
+    #[cfg(target_os = "macos")]
+    {
+        let (x, y, w, h) = desktop_pet_position::mac_window_frame(bounds, target_scale_milli);
+        window
+            .set_size(tauri::LogicalSize::new(w, h))
+            .map_err(|e| e.to_string())?;
+        window
+            .set_position(tauri::LogicalPosition::new(x, y))
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = target_scale_milli;
+        window
+            .set_size(PhysicalSize::new(bounds.width, bounds.height))
+            .map_err(|error| error.to_string())?;
+        window
+            .set_position(PhysicalPosition::new(bounds.x, bounds.y))
+            .map_err(|error| error.to_string())?;
+    }
     window
         .set_ignore_cursor_events(false)
         .map_err(|error| error.to_string())
-}
-
-fn default_desktop_pet_bounds(app: &tauri::AppHandle) -> DesktopSurfaceBounds {
-    let Some(monitor) = app.primary_monitor().ok().flatten() else {
-        return DesktopSurfaceBounds {
-            x: 0,
-            y: 0,
-            width: DESKTOP_PET_WINDOW_SIZE,
-            height: DESKTOP_PET_WINDOW_SIZE,
-        };
-    };
-    desktop_pet_bounds_for_monitor(&monitor)
-}
-
-fn desktop_pet_bounds_for_monitor(monitor: &tauri::Monitor) -> DesktopSurfaceBounds {
-    let area = monitor_view(monitor, None).work_area;
-    let mut fitted = fit_pet(area, area, pet_size());
-    fitted.x = area.x + (area.width - fitted.width) as i32;
-    fitted.y = area.y + (area.height - fitted.height) as i32;
-    fitted
 }
 
 fn current_epoch_ms() -> u64 {

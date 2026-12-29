@@ -7,7 +7,9 @@ test('preview leaves the click reaction intact until explicitly applied', () => 
   localStorage.removeItem(interactionKey);
   render(<PetAppearance />);
   expect(screen.getByText('动作预览')).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('动作'), { target: { value: 'nod' } });
+  fireEvent.click(screen.getByRole('tab', { name: '互动' }));
+  fireEvent.click(screen.getByRole('combobox', { name: '动作' }));
+  fireEvent.click(screen.getByRole('option', { name: '点头' }));
   expect(localStorage.getItem(interactionKey)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: '设为点击反应' }));
   expect(JSON.parse(localStorage.getItem(interactionKey)!)).toMatchObject({ action: 'nod' });
@@ -99,8 +101,14 @@ test.each(['corgi', 'yellowDog'])('隐藏 %s 并临时回退到栗栗，不覆�
 
 test('changing movement resets expression and restricts choices', () => {
   render(<PetAppearance />);
-  fireEvent.change(screen.getByLabelText('动作'), { target: { value: 'sulk' } });
-  expect(screen.getByLabelText('表情')).toHaveValue('worried');
+  fireEvent.click(screen.getByRole('tab', { name: '互动' }));
+  fireEvent.click(screen.getByRole('combobox', { name: '动作' }));
+  fireEvent.click(screen.getByRole('option', { name: '沮丧' }));
+  const expression = screen.getByRole('combobox', { name: '表情' });
+  expect(expression).toHaveTextContent('担心');
+  fireEvent.keyDown(expression, { key: 'ArrowDown' });
+  expect(screen.getByRole('listbox')).toBeVisible();
+  expect(screen.getByRole('option', { name: '担心' })).toHaveAttribute('data-state', 'checked');
   expect(screen.queryByRole('option', { name: '开心' })).toBeNull();
 });
 
@@ -116,7 +124,7 @@ test('花卷图鉴的精选、随机、收藏和找回同步规则预览且不�
   const click = (s: string) => fireEvent.click(screen.getByText(s));
   expect(screen.queryByText('三花图鉴')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /三花彩狸/ }));
-  click('三花图鉴');
+  expect(screen.getByText('三花图鉴')).toBeVisible();
   click('墨鼻杏焰');
   const check = (coat: string) =>
     expect(container.querySelectorAll(`[data-coat="${coat}"]`)).toHaveLength(2);
@@ -149,5 +157,41 @@ test('花卷图鉴的精选、随机、收藏和找回同步规则预览且不�
   expect(container.querySelectorAll('[data-portrait]').length).toBeGreaterThan(1);
   fireEvent.click(screen.getByRole('button', { name: /小熊猫/ }));
   expect(screen.queryByText('三花图鉴')).toBeNull();
+  localStorage.clear();
+});
+
+test('中心五张头像与唯一舞台常驻，切换面板不重置角色', () => {
+  const { container } = render(<PetAppearance />);
+  const body = screen
+    .getByTestId('desktop-pet-canvas-renderer')
+    .querySelector('[data-testid=desktop-pet-canvas-body]')!;
+  expect(body).toBeTruthy();
+  expect(container.querySelectorAll('[data-pet-avatar]:not([role=tabpanel] *)')).toHaveLength(5);
+  expect(screen.getAllByRole('tab')).toHaveLength(5);
+  for (const tab of ['互动', '消息', '桌面', '外观']) {
+    fireEvent.click(screen.getByRole('tab', { name: tab }));
+    expect(
+      screen
+        .getByTestId('desktop-pet-canvas-renderer')
+        .querySelector('[data-testid=desktop-pet-canvas-body]')!
+    ).toBe(body);
+  }
+});
+
+test('外观中的颜色卡展示对应角色头像，不增加动画实例', () => {
+  localStorage.clear();
+  render(<PetAppearance />);
+  for (const [id, name] of [
+    ['栗栗', '蓝莓'],
+    ['年糕', '全橘'],
+    ['灯泡', '双色'],
+  ]) {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(id) }));
+    const option = screen.getByRole('button', { name });
+    expect(option.querySelector('svg')).toBeTruthy();
+    fireEvent.click(option);
+    expect(option).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByTestId('desktop-pet-canvas-renderer')).toHaveLength(1);
+  }
   localStorage.clear();
 });

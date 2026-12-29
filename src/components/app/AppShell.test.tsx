@@ -13,6 +13,7 @@ test('hides nav items marked as hidden', () => {
   );
 
   expect(screen.getByRole('button', { name: '接入配置' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '桌宠中心' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '设备' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '固件' })).toBeInTheDocument();
 });

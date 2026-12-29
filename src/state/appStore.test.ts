@@ -12,6 +12,7 @@ describe('navItems', () => {
       'devices',
       'firmware',
       'settings',
+      'pet-center',
       'debug'
     ]);
   });

@@ -502,6 +502,8 @@ dependencies = [
  "gif 0.13.3",
  "hex",
  "image 0.23.14",
+ "objc2",
+ "objc2-app-kit",
  "reqwest",
  "rustls",
  "serde",
