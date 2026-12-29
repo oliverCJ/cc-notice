@@ -148,6 +148,10 @@ function applyIntent(
   if (state.activeIntent && intent.priority < state.activeIntent.priority) {
     return { ...state, commands: [] };
   }
+  // 延迟到达或从设置测试恢复时，正文不能超过原生事件的剩余期限。
+  const bubbleMs = intent.bubble?.durationMs ?? intent.durationMs ?? 3000;
+  const remaining =
+    intent.petReaction && intent.expiresAt ? Date.parse(intent.expiresAt) - Date.parse(now) : NaN;
   return {
     ...state,
     phase: intent.phase,
@@ -156,7 +160,10 @@ function applyIntent(
     bubble: intent.bubble
       ? {
           text: intent.bubble.text,
-          expiresAt: addMilliseconds(now, intent.bubble.durationMs ?? intent.durationMs ?? 3000),
+          expiresAt: addMilliseconds(
+            now,
+            Number.isFinite(remaining) ? Math.min(remaining, bubbleMs) : bubbleMs
+          ),
         }
       : intent.petReaction
         ? null
@@ -172,7 +179,8 @@ function applyIntent(
 
 function expireTransientState(state: DesktopPetRuntimeState, now: string): DesktopPetRuntimeState {
   const nowMs = Date.parse(now);
-  if (!state.commands.length && !state.bubble && !state.reaction && !state.activeIntent) return state;
+  if (!state.commands.length && !state.bubble && !state.reaction && !state.activeIntent)
+    return state;
   let next = { ...state, commands: [] as DesktopPetRendererCommand[] };
 
   if (next.bubble && Date.parse(next.bubble.expiresAt) <= nowMs) {

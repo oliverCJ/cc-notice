@@ -103,3 +103,51 @@ test('changing movement resets expression and restricts choices', () => {
   expect(screen.getByLabelText('表情')).toHaveValue('worried');
   expect(screen.queryByRole('option', { name: '开心' })).toBeNull();
 });
+
+import { PetOutputFields } from './PetReactionFields';
+test('花卷图鉴的精选、随机、收藏和找回同步规则预览且不挂载多余动画', async () => {
+  localStorage.clear();
+  const { container } = render(
+    <>
+      <PetAppearance />
+      <PetOutputFields change={() => {}} onDuration={() => {}} />
+    </>
+  );
+  const click = (s: string) => fireEvent.click(screen.getByText(s));
+  expect(screen.queryByText('三花图鉴')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /三花彩狸/ }));
+  click('三花图鉴');
+  click('墨鼻杏焰');
+  const check = (coat: string) =>
+    expect(container.querySelectorAll(`[data-coat="${coat}"]`)).toHaveLength(2);
+  check('ember');
+  click('换一只');
+  expect(container.querySelectorAll('[data-coat^="HJ1-"]')).toHaveLength(2);
+  click('上一只');
+  check('ember');
+  click('随机一窝');
+  expect(container.querySelectorAll('[data-portrait]')).toHaveLength(9);
+  expect(container.querySelector('[data-portrait] [data-part=keyboard]')).toBeNull();
+  click('再来一窝');
+  fireEvent.click(container.querySelector('[data-portrait]')!);
+  const field = screen.getByLabelText('花纹编号');
+  fireEvent.change(field, { target: { value: '284622' } });
+  click('找回');
+  check('HJ1-284622');
+  click('墨黑');
+  check('HJ1-284622-4');
+  click('收藏');
+  click('我的收藏');
+  expect(container.querySelectorAll('[data-portrait]')).toHaveLength(1);
+  click('复制编号');
+  expect(await screen.findByText('编号已选中，请手动复制')).toBeInTheDocument();
+  fireEvent.change(field, { target: { value: 'bad' } });
+  click('找回');
+  check('HJ1-284622-4');
+  expect(screen.getByRole('alert')).toBeInTheDocument();
+  click('最近看过');
+  expect(container.querySelectorAll('[data-portrait]').length).toBeGreaterThan(1);
+  fireEvent.click(screen.getByRole('button', { name: /小熊猫/ }));
+  expect(screen.queryByText('三花图鉴')).toBeNull();
+  localStorage.clear();
+});

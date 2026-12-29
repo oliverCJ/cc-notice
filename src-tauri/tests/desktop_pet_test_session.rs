@@ -130,6 +130,7 @@ fn live_intent(
     expires_at: Option<&str>,
 ) -> MascotIntent {
     MascotIntent {
+        internal_event: None,
         pet_reaction: None,
         event_id: event_id.to_string(),
         phase,

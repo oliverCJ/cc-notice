@@ -1,3 +1,4 @@
+import { QuickCalico } from './CalicoGallery';
 import { useI18n } from '@/i18n';
 import { availableCharacters, useCharacter } from './characters';
 import { isTauri } from '@tauri-apps/api/core';
@@ -41,7 +42,7 @@ export function DesktopPetWindow({
   const [panelOpen, setPanelOpen] = useState(false);
 
   const [character, choose] = useCharacter();
-  const [coat, select] = useCoat(character);
+  const [coat, select, library] = useCoat(character);
   const colors = coatOptions(character);
   const builtin = rendererMode === 'canvas-procedural';
   async function popup() {
@@ -64,6 +65,16 @@ export function DesktopPetWindow({
             action: () => select(id),
           })),
         },
+        ...(character === 'calico'
+          ? [
+              { text: t('pet.gallery.shuffle'), action: library.random },
+              { text: t('pet.gallery.back'), enabled: library.canGoBack, action: library.previous },
+              {
+                text: t(library.saved ? 'pet.gallery.unsave' : 'pet.gallery.save'),
+                action: library.toggle,
+              },
+            ]
+          : []),
         { text: t('pet.settings'), action: () => onCommand('open-settings') },
         { item: 'Separator' },
         { text: t('pet.reset'), action: () => onCommand('reset-position') },
@@ -147,6 +158,7 @@ export function DesktopPetWindow({
           </header>
           {builtin ? (
             <div className="p-1.5">
+              {character === 'calico' && <QuickCalico library={library} />}
               {colors.length > 0 && (
                 <CoatPicker character={character} coat={coat} select={select} />
               )}

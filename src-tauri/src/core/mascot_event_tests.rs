@@ -22,6 +22,7 @@ fn maps_legacy_desktop_mascot_states_to_shared_phases() {
 #[test]
 fn expires_intent_at_its_expiration_timestamp() {
     let intent = MascotIntent {
+        internal_event: None,
         pet_reaction: None,
         event_id: "event-123".to_string(),
         phase: MascotPhase::Thinking,
@@ -47,6 +48,7 @@ fn expires_intent_at_its_expiration_timestamp() {
 #[test]
 fn intent_without_expiry_remains_active() {
     let intent = MascotIntent {
+        internal_event: None,
         pet_reaction: None,
         event_id: "event-456".to_string(),
         phase: MascotPhase::Idle,

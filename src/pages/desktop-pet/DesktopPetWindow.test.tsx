@@ -164,3 +164,58 @@ test('built-in companion menu fits a compact window and changes coat', () => {
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.queryByLabelText('桌宠状态')).toBeNull();
 });
+
+import { act, waitFor } from '@testing-library/react';
+const nativeMode = vi.hoisted(() => vi.fn(() => false));
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
+  isTauri: nativeMode,
+}));
+import { Menu } from '@tauri-apps/api/menu';
+test.each([true, false])('花卷菜单切换精选、随机并收藏，原生菜单 %s', async (native) => {
+  localStorage.setItem('cc-notice.pet.character', 'calico');
+  const close = vi.fn();
+  const menu = vi
+    .spyOn(Menu, 'new')
+    .mockResolvedValue({ popup: vi.fn(), close } as unknown as Menu);
+  nativeMode.mockReturnValue(native);
+  const view = render(
+    <DesktopPetWindow
+      runtime={runtime()}
+      plugins={[]}
+      hostStatus={null}
+      rendererMode="canvas-procedural"
+      onCommand={vi.fn()}
+    />
+  );
+  try {
+    const use = async (name: string) => {
+      if (native || !screen.queryByLabelText('桌宠状态'))
+        fireEvent.contextMenu(screen.getByTestId('desktop-pet-window'));
+      if (!native) {
+        fireEvent.click(screen.getByText(name));
+        return;
+      }
+      await waitFor(() => expect(close).toHaveBeenCalledTimes(menu.mock.calls.length));
+      type Item = { text: string; action?: () => void; items?: Item[] };
+      const items = menu.mock.calls[menu.mock.calls.length - 1][0]!.items as Item[];
+      const item = items.flatMap((i) => [i, ...(i.items ?? [])]).find((i) => i.text === name);
+      expect(item?.action).toBeDefined();
+      act(() => item!.action!());
+    };
+    await use('经典三花');
+    expect(localStorage.getItem('cc-notice.pet.coat.calico')).toBe('classic');
+    await use('换一只');
+    const selected = localStorage.getItem('cc-notice.pet.coat.calico')!;
+    expect(selected).toMatch(/^HJ1-/);
+    await use('收藏');
+    expect(JSON.parse(localStorage.getItem('cc-notice.pet.calico.favorites.v1')!)).toContain(
+      selected
+    );
+  } finally {
+    view.unmount();
+    localStorage.clear();
+    nativeMode.mockReturnValue(false);
+    vi.restoreAllMocks();
+  }
+});

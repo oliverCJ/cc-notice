@@ -1769,3 +1769,47 @@ test.each(['ginger', 'dengpao'] as const)(
     }
   }
 );
+
+test.each(['calico', 'ginger', 'doudou'])(
+  '%s 耳绒与尾线同屏，侧视保留固定脸部明暗',
+  (character) => {
+    const key = 'cc-notice.pet.character',
+      old = localStorage.getItem(key);
+    localStorage.setItem(key, character);
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    const { container, unmount } = render(
+      <DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} />
+    );
+    try {
+      const send = listenMock.mock.calls[0][1];
+      for (const x of [-1, 0, 1]) {
+        send({ payload: { type: 'pointer-target', normalizedX: x, normalizedY: 0 } });
+        vi.advanceTimersByTime(512);
+        expect(container.querySelector('[data-edge=soft]')).not.toBeNull();
+        expect(container.querySelectorAll('[data-fur=tail] path[d]')).toHaveLength(6);
+        expect(container.querySelector('[data-part=nap2]')!.getAttribute('d')).toMatch(/^M/);
+        if (character === 'calico')
+          expect(
+            container
+              .querySelector('ellipse[fill$="form)"]')
+              ?.closest('[data-part]')
+              ?.getAttribute('data-part')
+          ).toBe('head');
+      }
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
+  }
+);

@@ -152,6 +152,7 @@ impl MascotEventService {
         now: &str,
     ) -> MascotIntent {
         MascotIntent {
+            internal_event: None,
             event_id: id.into(),
             source: source.into(),
             created_at: now.into(),
@@ -174,7 +175,14 @@ impl MascotEventService {
         request.expires_at = add_milliseconds(now, duration).ok();
         if let Some(reaction) = request.pet_reaction.as_mut() {
             if reaction.action == PetAction::Auto {
+                // 在兼容旧客户端的预设展开之前，保留用户实际选择。
+                reaction.presentation.mode.get_or_insert_with(|| "smart".into());
                 (reaction.action, reaction.expression) = preset(request.phase);
+            }
+            if reaction.presentation.show_text == Some(false)
+                || reaction.presentation.message_style.as_deref() == Some("symbol")
+            {
+                reaction.bubble_text = None;
             }
             reaction.bubble_text = reaction
                 .bubble_text
@@ -198,6 +206,7 @@ impl MascotEventService {
         let priority = priority_for_phase(phase);
         let duration_ms = duration_for_phase(phase);
         MascotIntent {
+            internal_event: Some(internal_event.to_owned()),
             pet_reaction: None,
             event_id: stable_event_id(request, internal_event),
             phase,
@@ -231,6 +240,7 @@ impl MascotEventService {
             digest.update([0]);
         }
         MascotIntent {
+            internal_event: None,
             pet_reaction: None,
             event_id: format!("mascot-notice-{}", hex::encode(digest.finalize())),
             phase,
@@ -259,6 +269,7 @@ impl MascotEventService {
         created_at: &str,
     ) -> MascotIntent {
         MascotIntent {
+            internal_event: None,
             pet_reaction: None,
             event_id: event_id.to_string(),
             phase,
@@ -292,7 +303,9 @@ impl MascotEventService {
         let expires_at = add_milliseconds(now, duration_ms).unwrap_or_else(|_| now.to_string());
         let (action, expression) = preset(phase);
         let intent = MascotIntent {
+            internal_event: None,
             pet_reaction: Some(PetReaction {
+                presentation: Default::default(),
                 action,
                 expression,
                 bubble_text: bubble_text.clone(),

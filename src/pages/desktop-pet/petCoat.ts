@@ -1,3 +1,5 @@
+import { isCalico, calicoPresets, type CalicoChoice } from '@/domain/calicoPattern';
+import { useCalicoLibrary } from './calicoLibrary';
 import { useEffect, useState } from 'react';
 import { coats, coatKey, savedCoat, type Coat } from './RedPanda';
 import type { Character } from './characters';
@@ -9,7 +11,7 @@ const gingerCoats = ['orangeWhite', 'orangeTabby'] as const;
 export type GingerCoat = (typeof gingerCoats)[number];
 const dengpaoCoats = ['lynx', 'bicolor'] as const;
 export type DengpaoCoat = (typeof dengpaoCoats)[number];
-export type PetCoat = Coat | GingerCoat | DengpaoCoat;
+export type PetCoat = Coat | GingerCoat | DengpaoCoat | CalicoChoice;
 export function isDengpaoCoat(value: string | null): value is DengpaoCoat {
   return value === 'lynx' || value === 'bicolor';
 }
@@ -18,6 +20,7 @@ export function isGingerCoat(value: string | null): value is GingerCoat {
 }
 const pandaCoats = Object.keys(coats) as Coat[];
 export function coatOptions(character: Character): readonly PetCoat[] {
+  if (character === 'calico') return calicoPresets;
   if (character === 'dengpao') return dengpaoCoats;
   return character === 'ginger' ? gingerCoats : character === 'panda' ? pandaCoats : [];
 }
@@ -32,6 +35,7 @@ function savedCatCoat<T extends string>(key: string, options: readonly T[]): T {
 
 // 不迁移小熊猫的原键；各角色独立保存，切换角色不串色。
 export function useCoat(character: Character) {
+  const library = useCalicoLibrary();
   const [panda, setPanda] = useState(savedCoat);
   const [ginger, setGinger] = useState(() => savedCatCoat(gingerKey, gingerCoats));
   const [dengpao, setDengpao] = useState(() => savedCatCoat(dengpaoKey, dengpaoCoats));
@@ -50,6 +54,10 @@ export function useCoat(character: Character) {
     };
   }, []);
   function select(value: PetCoat) {
+    if (isCalico(value)) {
+      if (character === 'calico') library.select(value);
+      return;
+    }
     if (!coatOptions(character).includes(value)) return;
     const key = isDengpaoCoat(value) ? dengpaoKey : isGingerCoat(value) ? gingerKey : coatKey;
     if (isGingerCoat(value)) setGinger(value);
@@ -63,7 +71,14 @@ export function useCoat(character: Character) {
     }
   }
   return [
-    character === 'dengpao' ? dengpao : character === 'ginger' ? ginger : panda,
+    character === 'calico'
+      ? library.current
+      : character === 'dengpao'
+        ? dengpao
+        : character === 'ginger'
+          ? ginger
+          : panda,
     select,
+    library,
   ] as const;
 }

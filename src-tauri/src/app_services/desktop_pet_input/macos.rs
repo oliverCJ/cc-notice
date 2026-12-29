@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use core_foundation::runloop::{kCFRunLoopDefaultMode, CFRunLoop};
 
@@ -62,11 +62,12 @@ pub use super::activity::direction as gaze_direction;
 #[derive(Default)]
 pub struct KeyboardRegions {
     counts: [u8; 23],
+    fn_held: bool,
     tapped: u32,
 }
 impl KeyboardRegions {
-    pub fn change(&mut self, position: i64, down: bool) {
-        let zone = match position {
+    fn zone(position: i64) -> Option<usize> {
+        Some(match position {
             // QWE/ASD、RT/FG、YUI/HJK、OP 与标点
             0..=2 | 12..=14 | 48 => 0,
             3 | 5 | 15 | 17 => 1,
@@ -94,8 +95,22 @@ impl KeyboardRegions {
             61 => 20,
             55 => 21,
             54 => 22,
-            _ => return,
+            _ => return None,
+        })
+    }
+
+    pub fn change(&mut self, position: i64, down: bool) {
+        let Some(zone) = Self::zone(position) else {
+            return;
         };
+        // Fn 是状态通知，不是可累加的普通键；底排还有其他键共享此区。
+        if position == 63 {
+            if down && !self.fn_held {
+                self.tapped |= 1 << zone;
+            }
+            self.fn_held = down;
+            return;
+        }
         let count = &mut self.counts[zone];
         if zone >= 15 && (*count != 0) == down {
             return;
@@ -107,8 +122,32 @@ impl KeyboardRegions {
             *count = count.saturating_sub(1);
         }
     }
+    // 仅复核已报告按住的区域，绝不根据快照制造新按下或敲击。
+    fn reconcile(&mut self, down: impl Fn(u16) -> bool) -> bool {
+        let old = self.counts;
+        let old_fn = self.fn_held;
+        if old_fn {
+            self.fn_held = down(63);
+        }
+        if old.iter().any(|&n| n != 0) {
+            let mut actual = [0u8; 23];
+            for pos in 0..=126u16 {
+                if pos == 63 {
+                    continue;
+                }
+                if let Some(zone) = Self::zone(i64::from(pos)) {
+                    if actual[zone] < old[zone] && down(pos) {
+                        actual[zone] += 1;
+                    }
+                }
+            }
+            self.counts = actual;
+        }
+        old != self.counts || old_fn != self.fn_held
+    }
+
     pub fn take_frame(&mut self) -> (u32, u32) {
-        let mut held = 0;
+        let mut held = if self.fn_held { 1 << 8 } else { 0 };
         for (i, n) in self.counts.iter().enumerate() {
             if *n > 0 {
                 held |= 1 << i;
@@ -133,6 +172,26 @@ struct InputBuffer {
 }
 
 impl InputBuffer {
+    fn reconcile_holds(
+        &mut self,
+        regions: bool,
+        down: impl Fn(u16) -> bool,
+        modifiers: impl FnOnce() -> u8,
+    ) -> bool {
+        let changed = if regions {
+            self.regions.reconcile(down)
+        } else if self.modifiers != 0 {
+            // 普通模式只查询修饰键总数，不读取普通键的键位。
+            let previous = self.modifiers;
+            self.modifiers = previous.min(modifiers());
+            previous != self.modifiers
+        } else {
+            false
+        };
+        self.hold_changed |= changed;
+        changed
+    }
+
     fn press(&mut self) {
         self.keyboard_pulses = self.keyboard_pulses.saturating_add(1);
         self.keyboard_at_ms = epoch_ms();
@@ -214,6 +273,8 @@ impl DesktopPetInputBackend for MacosDesktopPetInputBackend {
             let disabled_count = Arc::new(AtomicU32::new(0));
             let callback_disabled_count = Arc::clone(&disabled_count);
             let events = selected_event_types(mouse_enabled, keyboard_enabled);
+            let recovery_buffer = Arc::clone(&buffer);
+            let recovery_wake = Arc::clone(&wake);
             let tap = CGEventTap::new(
                 CGEventTapLocation::HID,
                 CGEventTapPlacement::HeadInsertEventTap,
@@ -324,15 +385,7 @@ impl DesktopPetInputBackend for MacosDesktopPetInputBackend {
                         }
                         MacosInputEventKind::ModifierActivity if keyboard_enabled => {
                             // 只保留是否有修饰键按住，不传递组合或键码。
-                            use core_graphics::event::CGEventFlags as Flags;
-                            let count = (event.get_flags()
-                                & (Flags::CGEventFlagShift
-                                    | Flags::CGEventFlagControl
-                                    | Flags::CGEventFlagAlternate
-                                    | Flags::CGEventFlagCommand
-                                    | Flags::CGEventFlagSecondaryFn))
-                                .bits()
-                                .count_ones() as u8;
+                            let count = modifier_count(event.get_flags().bits());
                             if let Ok(mut state) = buffer.lock() {
                                 if count != state.modifiers {
                                     if count > state.modifiers {
@@ -389,12 +442,27 @@ impl DesktopPetInputBackend for MacosDesktopPetInputBackend {
             CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopDefaultMode });
             tap.enable();
             let mut recovery_attempts = 0;
+            let mut checked = Instant::now();
             while !stop_requested.load(Ordering::Relaxed) {
                 CFRunLoop::run_in_mode(
                     unsafe { kCFRunLoopDefaultMode },
                     Duration::from_millis(100),
                     true,
                 );
+                // 与事件回调在同一线程执行。漏掉松键时即使没有下一个事件，也能唤醒发送端。
+                if keyboard_enabled && checked.elapsed() >= Duration::from_millis(250) {
+                    checked = Instant::now();
+                    if let Ok(mut state) = recovery_buffer.lock() {
+                        // HIDSystemState = 1，与上方 HID 监听位置一致。只在本机即时合并。
+                        if state.reconcile_holds(
+                            regions_enabled,
+                            |pos| unsafe { CGEventSourceKeyState(1, pos) },
+                            || modifier_count(unsafe { CGEventSourceFlagsState(1) }),
+                        ) {
+                            recovery_wake.notify_one();
+                        }
+                    }
+                }
                 if disabled_count.swap(0, Ordering::Relaxed) > 0 {
                     recovery_attempts += 1;
                     if should_retry_event_tap(recovery_attempts) {
@@ -495,6 +563,16 @@ fn selected_event_types(mouse_enabled: bool, keyboard_enabled: bool) -> Vec<CGEv
     events
 }
 
+fn modifier_count(bits: u64) -> u8 {
+    use core_graphics::event::CGEventFlags as Flags;
+    let mask = Flags::CGEventFlagShift
+        | Flags::CGEventFlagControl
+        | Flags::CGEventFlagAlternate
+        | Flags::CGEventFlagCommand
+        | Flags::CGEventFlagSecondaryFn;
+    (bits & mask.bits()).count_ones() as u8
+}
+
 fn epoch_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -504,6 +582,52 @@ fn epoch_ms() -> u64 {
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
+    fn CGEventSourceKeyState(source: i32, key: u16) -> bool;
+    fn CGEventSourceFlagsState(source: i32) -> u64;
     fn CGPreflightListenEventAccess() -> bool;
     fn CGRequestListenEventAccess() -> bool;
+}
+
+#[cfg(test)]
+mod hold_tests {
+    use super::*;
+
+    #[test]
+    fn missing_release_recovers_without_cutting_a_real_hold_or_replaying_taps() {
+        let mut state = InputBuffer::default();
+        state.regions.change(56, true);
+        state.regions.change(0, true);
+        state.regions.change(12, true);
+        state.regions.take_frame();
+        assert!(state.reconcile_holds(true, |p| p == 12, || panic!()));
+        assert!(state.hold_changed);
+        assert_eq!(state.regions.take_frame(), (1, 0));
+        state.hold_changed = false;
+        for _ in 0..100 {
+            assert!(!state.reconcile_holds(true, |p| p == 12, || panic!()));
+        }
+        assert!(!state.hold_changed);
+        state.regions.change(12, false);
+        assert_eq!(state.regions.take_frame(), (0, 0));
+        state.regions.change(63, true);
+        state.regions.take_frame();
+        assert!(state.reconcile_holds(true, |_| false, || panic!()));
+        assert_eq!(state.regions.take_frame(), (0, 0));
+        assert!(!state.reconcile_holds(true, |_| panic!(), || panic!()));
+        state.regions.change(37, true);
+        assert_eq!(state.regions.take_frame(), (8, 8));
+    }
+
+    #[test]
+    fn anonymous_modifiers_recover_without_inspecting_key_positions() {
+        let mut state = InputBuffer {
+            modifiers: 1,
+            regular: 1,
+            ..Default::default()
+        };
+        assert!(!state.reconcile_holds(false, |_| panic!(), || 1));
+        assert!(state.reconcile_holds(false, |_| panic!(), || 0));
+        assert_eq!((state.regular, state.modifiers), (1, 0));
+        assert!(!state.reconcile_holds(false, |_| panic!(), || panic!()));
+    }
 }

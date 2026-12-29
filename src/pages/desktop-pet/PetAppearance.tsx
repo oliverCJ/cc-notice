@@ -1,3 +1,5 @@
+import { CalicoGallery } from './CalicoGallery';
+import { isCalico } from '@/domain/calicoPattern';
 import { useI18n } from '@/i18n';
 import { availableCharacters, useCharacter, type Character } from './characters';
 import { interactionKey, readInteraction, type PetReaction } from '@/domain/petReaction';
@@ -15,6 +17,7 @@ function swatch(value: PetCoat) {
       : 'linear-gradient(135deg,#453b43 50%,#fffaf1 50%)';
   if (isGingerCoat(value))
     return value === 'orangeWhite' ? 'linear-gradient(135deg,#eb9949 50%,#fff5dc 50%)' : '#e48d38';
+  if (isCalico(value)) return 'linear-gradient(120deg,#443538 33%,#fff6e5 33% 66%,#db8548 66%)';
   return coats[value][1];
 }
 export function CoatPicker({
@@ -53,7 +56,7 @@ const idle = createDesktopPetRuntime();
 export function PetAppearance() {
   const t = useI18n();
   const [character, choose] = useCharacter();
-  const [coat, select] = useCoat(character);
+  const [coat, select, library] = useCoat(character);
   const [touch, setTouch] = useState(() => {
     const v = readInteraction();
     return v.action === 'auto'
@@ -114,8 +117,12 @@ export function PetAppearance() {
             </button>
           ))}
         </div>
-        {coatOptions(character).length > 0 && (
-          <CoatPicker character={character} coat={coat} select={select} />
+        {character === 'calico' ? (
+          <CalicoGallery library={library} />
+        ) : (
+          coatOptions(character).length > 0 && (
+            <CoatPicker character={character} coat={coat} select={select} />
+          )
         )}
         <div className="space-y-1.5 rounded-xl bg-background/80 p-3 text-foreground">
           <h4 className="text-sm font-semibold">{t('pet.preview')}</h4>

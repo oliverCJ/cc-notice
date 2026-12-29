@@ -27,6 +27,7 @@ export type MascotEvent = {
 };
 
 export type MascotIntent = {
+  internalEvent?: string;
   petReaction?: import('@/domain/petReaction').PetReaction;
   eventId: string;
   phase: MascotPhase;

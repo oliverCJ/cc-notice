@@ -24,7 +24,7 @@ test('花卷预览和桌面同屏时各自使用独立的渐变、裁切和动�
       svg.querySelector('[data-part=head]')?.parentElement?.getAttribute('transform')
     ).toContain('scale(0.95)');
     const tail = svg.querySelector('[data-part=tail]')!;
-    expect(tail.querySelectorAll('path')).toHaveLength(1);
+    expect(tail.querySelectorAll('path[data-part=tailSpine]')).toHaveLength(1);
     const bands = tail.querySelector('use[stroke-dasharray]')!;
     expect(bands.getAttribute('href')).toBe('#' + tail.querySelector('path')!.id);
     expect(Number(bands.getAttribute('stroke-width'))).toBeLessThan(
@@ -53,7 +53,7 @@ test('花卷预览和桌面同屏时各自使用独立的渐变、裁切和动�
   }
   expect(ginger.querySelector('[data-part=loaf]')).toHaveAttribute('visibility', 'hidden');
   const rings = ginger.querySelector('[data-part=tail] use[stroke-dasharray]')!;
-  expect(rings).toHaveAttribute('stroke', '#bf5822');
+  expect(rings).toHaveAttribute('stroke', '#ab5329');
   expect(rings.getAttribute('href')).toBe(
     ginger.querySelector('[data-part=tail] use')!.getAttribute('href')
   );

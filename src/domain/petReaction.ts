@@ -21,11 +21,33 @@ export const petExpressions = {
   sleepy: true,
   love: true,
 } as const;
+export const petIntents = [
+  'quiet',
+  'focus',
+  'joy',
+  'notify',
+  'help',
+  'concern',
+  'affection',
+  'rest',
+] as const;
 export type PetReaction = {
+  mode?: 'smart' | 'intent' | 'custom';
+  intent?: (typeof petIntents)[number];
+  level?: 'quiet' | 'normal' | 'warm';
+  play?: 'once' | 'repeat';
+  messageStyle?: 'auto' | 'bubble' | 'strip' | 'symbol';
+  showText?: boolean;
   bubbleText?: string;
   action: keyof typeof petActions;
   expression: keyof typeof petExpressions;
 };
+// 只推导播放时的选择，不迁移原始规则：旧版预设与用户手选无法区分。
+export function normalizePetReaction(value: PetReaction) {
+  const mode = value.mode ?? (value.action === 'auto' ? 'smart' : 'custom');
+  const play = value.play ?? (!value.mode && mode === 'custom' ? 'repeat' : 'once');
+  return { ...value, mode, play };
+}
 export type PetKind = 'animal' | 'humanoid' | 'mechanical';
 const restrictions: Partial<Record<PetReaction['action'], readonly PetKind[]>> = {
   wag: ['animal'],

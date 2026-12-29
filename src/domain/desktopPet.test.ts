@@ -180,3 +180,17 @@ test('a new silent pet notification dismisses an earlier bubble', () => {
   expect(next.bubble).toBeNull();
   expect(next.commands).toContainEqual({ type: 'set-bubble', text: null });
 });
+
+test('a delayed pet bubble never outlives its accepted intent', () => {
+  const value = {
+    ...intent('late', 'helper', 80, '2026-11-16T02:00:03.000Z'),
+    petReaction: { action: 'auto', expression: 'auto' } as const,
+    bubble: { text: '进度', durationMs: 3000 },
+  };
+  const state = reduceDesktopPetRuntime(
+    createDesktopPetRuntime(),
+    { type: 'intent', intent: value },
+    '2026-11-16T02:00:02.000Z'
+  );
+  expect(state.bubble?.expiresAt).toBe('2026-11-16T02:00:03.000Z');
+});

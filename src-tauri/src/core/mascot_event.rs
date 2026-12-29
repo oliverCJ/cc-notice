@@ -50,6 +50,26 @@ pub struct PetReaction {
     pub bubble_text: Option<String>,
     pub action: PetAction,
     pub expression: PetExpression,
+    #[serde(flatten)]
+    pub presentation: PetPresentation,
+}
+
+// 扩展字段可选，旧配置反序列化后不产生额外默认字段。
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PetPresentation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub intent: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_text: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,6 +103,8 @@ pub enum PetExpression {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MascotIntent {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal_event: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pet_reaction: Option<crate::core::mascot_event::PetReaction>,
     pub event_id: String,

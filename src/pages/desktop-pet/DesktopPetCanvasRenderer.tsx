@@ -1,3 +1,17 @@
+import { isCalico } from '@/domain/calicoPattern';
+import { tailCoat } from './catTail';
+import { PetMessage } from './PetMessage';
+import {
+  makeSignal,
+  resolveScene,
+  canContinue,
+  type Signal,
+  type PetSituation,
+  type MessageAnchor,
+} from './petScene';
+import { initial, stepNotice, cycle as durations } from './petHandoff';
+import { perceive } from './petAttention';
+import { smoothStep } from './calicoMotion';
 import { createCatMouth } from './catMouth';
 import { doudouIdle, paintDoudou, lipY } from './doudouMotion';
 import { calicoPreset } from './calicoPreset';
@@ -31,6 +45,9 @@ import {
   tickDesktopPetKeyboardActivity,
 } from '@/domain/desktopPetKeyboardActivity';
 
+function inverse(y: number) {
+  return 0.5 - Math.sin(Math.asin(1 - 2 * Math.min(1, Math.max(0, y))) / 3);
+}
 export const DESKTOP_PET_INPUT_EVENT = 'cc-notice://desktop-pet-input';
 
 type CanvasRendererStatus = 'ready' | 'frame-diagnostic' | 'degraded';
@@ -61,6 +78,22 @@ export function DesktopPetCanvasRenderer({
   onDragStart,
 }: Props) {
   const t = useI18n();
+  const anchorRef = useRef<MessageAnchor | null>(null);
+  // 只有桌宠事件使用场景时钟；普通交互、设置页独立动作与原协议保持原状。
+  const intent = runtime.activeIntent;
+  const sceneIntent =
+    !reaction &&
+    intent?.petReaction &&
+    (intent.internalEvent || intent.petReaction.mode || intent.source === 'settings-test')
+      ? intent
+      : null;
+  const activeScene = useRef<{
+    intent: NonNullable<typeof sceneIntent>;
+    event: Signal;
+    merged: boolean;
+  } | null>(null);
+  const lastScene = useRef<string>();
+
   const [rendererState, setRendererState] = useState<'ready' | 'degraded'>('ready');
   const rootRef = useRef<HTMLDivElement>(null);
   const body = useRef<SVGPathElement>(null);
@@ -71,23 +104,27 @@ export function DesktopPetCanvasRenderer({
   const contacts = useRef(new PetPawContacts());
   const pulseAt = useRef(-Infinity);
   const activeNotice = useRef(false);
-  activeNotice.current = !!runtime.activeIntent || !!runtime.bubble || !!runtime.reaction;
+  activeNotice.current =
+    !sceneIntent && (!!runtime.activeIntent || !!runtime.bubble || !!runtime.reaction);
   const lastPointer = useRef(-Infinity);
   const wake = useRef<() => void>(() => {});
   const hidden = !preview && runtime.visibility !== 'visible';
   const [character] = useCharacter();
+  const calicoCoat = isCalico(requestedCoat) ? requestedCoat : 'native';
   const ginger = character === 'ginger';
   const gingerCoat = isGingerCoat(requestedCoat) ? requestedCoat : 'orangeWhite';
   const dengpao = character === 'dengpao';
   const dengpaoCoat = isDengpaoCoat(requestedCoat) ? requestedCoat : 'lynx';
   const coat =
-    isGingerCoat(requestedCoat) || isDengpaoCoat(requestedCoat) ? 'maple' : requestedCoat;
+    isCalico(requestedCoat) || isGingerCoat(requestedCoat) || isDengpaoCoat(requestedCoat)
+      ? 'maple'
+      : requestedCoat;
   const dog = character === 'corgi' || character === 'yellowDog';
   const doudou = character === 'doudou';
   const cat = character === 'calico' || ginger || doudou || dengpao;
   const compact = dog || cat;
   const model = characters[character];
-  const requested = reaction ?? runtime.activeIntent?.petReaction;
+  const requested = sceneIntent ? undefined : (reaction ?? runtime.activeIntent?.petReaction);
   const mapped = useRef<PetReaction>();
   mapped.current = requested ? resolvePetReaction(requested, model) : undefined;
   const petting = useRef<PetReaction>();
@@ -103,7 +140,24 @@ export function DesktopPetCanvasRenderer({
     return () => media.removeEventListener?.('change', update);
   }, []);
   const still = reducedMotion || systemReduced;
-  const eventId = runtime.activeIntent?.eventId;
+  const eventId = sceneIntent ? undefined : runtime.activeIntent?.eventId;
+  useLayoutEffect(() => {
+    const previous = activeScene.current;
+    if (!sceneIntent || hidden) {
+      activeScene.current = null;
+      return;
+    }
+    if (previous?.event.id === sceneIntent.eventId || lastScene.current === sceneIntent.eventId)
+      return;
+    const event = makeSignal(sceneIntent, performance.now(), Date.now());
+    lastScene.current = event.id;
+    activeScene.current = {
+      intent: sceneIntent,
+      event,
+      merged: !!previous && canContinue(previous.event, event),
+    };
+    wake.current();
+  }, [sceneIntent, hidden]);
   const previousEvent = useRef(eventId);
   const transitionAt = useRef<number>();
   const [settling, setSettling] = useState(false);
@@ -131,7 +185,7 @@ export function DesktopPetCanvasRenderer({
   );
 
   useEffect(() => {
-    runtimePhaseRef.current = runtime.phase;
+    runtimePhaseRef.current = sceneIntent ? 'idle' : runtime.phase;
     wake.current();
   }, [runtime.phase, runtime.activeIntent, runtime.bubble, runtime.reaction, reaction]);
 
@@ -231,14 +285,73 @@ export function DesktopPetCanvasRenderer({
       if (!parts.has(key)) parts.set(key, []);
       parts.get(key)!.push(el);
     });
+    // 环纹与毛流沿同一条尾线；整尾旋转、眨眼和换色无需重新采样。
+    const tailLayers = group.querySelector('[data-fur=tail]');
+    let lastTail = '';
     const attr = (name: string, key: string, value: string) =>
       parts.get(name)?.forEach((el) => {
+        if (
+          tailLayers &&
+          key === 'd' &&
+          value !== lastTail &&
+          (name === 'tailSpine' || name === 'gingerTail' || name === 'silverTail')
+        ) {
+          lastTail = value;
+          tailCoat(value, Number(tailLayers.getAttribute('data-variant'))).forEach((d, i) =>
+            parts.get('nap' + i)?.[0]?.setAttribute('d', d)
+          );
+        }
         if (el.getAttribute(key) !== value) el.setAttribute(key, value);
       });
     const move = (name: string, value: string) => attr(name, 'transform', value);
     const show = (name: string, visible: boolean) => attr(name, 'opacity', visible ? '1' : '0');
     const round = (v: number) => Math.round(v * 100) / 100;
     const xy = (x: number, y: number) => `translate(${round(x)} ${round(y)})`;
+    // 复用原胸毛的渐变和支撑侧曲线。抬臂侧的毛缘沿肩窝内收，而不是截在前臂中央。
+    function shoulder(side: number, amount: number, fold: number, now: number) {
+      const w = smoothStep((fold - 0.25) / 0.75);
+      const width = 43 + 23 * w,
+        low = 150 + w * (72 + Math.sin(now / 800) * 0.65),
+        y = 137 + w * 49;
+      attr('shoulderBloom', 'opacity', String(round(amount)));
+      if (!amount) return;
+      const edge = (sign: number) => {
+        const u = sign === side ? amount : 0;
+        const x = 160 + sign * (width - 22 * u);
+        return [
+          x,
+          y - 10 * u,
+          160 + sign * (width * 0.48 + 20 * u),
+          y + 2 + 26 * u,
+          160 + sign * (26 + 12 * u),
+          low,
+        ];
+      };
+      const l = edge(-1),
+        r = edge(1);
+      const rim = `M${l[0]} ${l[1]} C${l.slice(2).join(' ')} 160 ${low} C${r[4]} ${low} ${r[2]} ${r[3]} ${r[0]} ${r[1]}`;
+      attr('chestTuft', 'd', rim + ` Q${r[0]} 117 160 113 Q${l[0]} 117 ${l[0]} ${l[1]}Z`);
+      // 仅保留对侧的压毛线，举爪一侧逐步缩至中央。
+      const extent = 1 - amount;
+      const x = 160 + side * width * extent;
+      const cutY = low + (y - low) * extent;
+      const cut = [
+        x,
+        cutY,
+        160 + side * width * 0.48 * extent,
+        cutY + 2 * extent,
+        160 + side * 26 * extent,
+        low,
+      ];
+      const a = side < 0 ? cut : l,
+        b = side > 0 ? cut : r;
+      attr(
+        'chestRim',
+        'd',
+        `M${a[0]} ${a[1]} C${a.slice(2).join(' ')} 160 ${low} C${b[4]} ${low} ${b[2]} ${b[3]} ${b[0]} ${b[1]}`
+      );
+      move('shoulderBloom', xy(side < 0 ? 123 : 197, 169));
+    }
     const motion = [
       { x: 0, y: 0, lit: '' },
       { x: 0, y: 0, lit: '' },
@@ -294,9 +407,14 @@ export function DesktopPetCanvasRenderer({
       lean = 0,
       rest = 0,
       phaseAt = start,
-      phase = runtimePhaseRef.current,
+      phase = activeScene.current ? 'idle' : runtimePhaseRef.current,
       folded = 0,
       lastAwake = start;
+    let pilot = initial(),
+      pointing = 0,
+      eyeOpening = 1,
+      tapOffset = 0;
+    let lastLife: ReturnType<NonNullable<typeof catMotion>['step']> = { mode: 'idle', progress: 0 };
     let wait: number | undefined;
     let suspended = document.hidden;
     const request = () => {
@@ -350,8 +468,14 @@ export function DesktopPetCanvasRenderer({
         waveAmount = patAmount = rest = down = lean = nod = reach = 0;
       }
 
-      if (phase !== runtimePhaseRef.current) {
-        phase = runtimePhaseRef.current;
+      const live = activeScene.current;
+      const event = live && live.event.until > now ? live.event : null;
+      if (live && !event) activeScene.current = null;
+      const managed =
+        !!live || !!pilot.id || pilot.stage === 'release' || pilot.stage === 'return' || !!pointing;
+      const nextPhase = managed ? 'idle' : runtimePhaseRef.current;
+      if (phase !== nextPhase) {
+        phase = nextPhase;
         phaseAt = lastAwake = now;
       }
       const elapsed = now - phaseAt;
@@ -363,7 +487,7 @@ export function DesktopPetCanvasRenderer({
         if (enter < 1) group.setAttribute('opacity', String(Math.min(1, enter * 4)));
         else group.removeAttribute('opacity');
       }
-      const demo = preview && !mapped.current ? t % 9800 : -1;
+      const demo = preview && !live && !mapped.current ? t % 9800 : -1;
       const pointerAge = now - lastPointer.current;
       const target = preview
         ? demo > 2400 && demo < 4900
@@ -380,16 +504,16 @@ export function DesktopPetCanvasRenderer({
         !closing && !urgent && (now - affection.current < 1100 || (demo > 7800 && demo < 9000));
       const response = happy ? petting.current : mapped.current;
       const resolved = response ? effectiveReaction(response, phase) : undefined;
-      const pose = closing
+      let pose = closing
         ? 'still'
         : (resolved?.action ?? (phase === 'idle' || happy ? 'auto' : eventPresets[phase].action));
       const allowInput = !closing && (pose === 'auto' || (!resolved && phase === 'tool'));
-      const face = closing
+      let face = closing
         ? 'auto'
         : (resolved?.expression ?? (happy ? 'love' : eventPresets[phase].expression));
       const leftCap = contacts.current.get(0, now),
         rightCap = contacts.current.get(1, now);
-      const typing =
+      let typing =
         allowInput &&
         !urgent &&
         !happy &&
@@ -402,7 +526,7 @@ export function DesktopPetCanvasRenderer({
       const wheel = scroll.current;
       const scrollAge = now - wheel.at;
       const scrolling = scrollAge >= 0 && scrollAge < (wheel.continuous ? 340 : 280);
-      const mouse =
+      let mouse =
         allowInput &&
         !typing &&
         !happy &&
@@ -413,7 +537,7 @@ export function DesktopPetCanvasRenderer({
       // 眼睛先切换目标，颈部稍后跟随。停键后的短暂停留不会继续触发敲击。
       if (typing) focusUntil = now + 280;
       const onKeys = typing || (now < focusUntil && pointerAge > now - (focusUntil - 280));
-      const look = closing
+      let look = closing
         ? null
         : onKeys
           ? { x: 0.12, y: 0.74 }
@@ -423,12 +547,16 @@ export function DesktopPetCanvasRenderer({
               ? { x: -0.65, y: 0.55 }
               : null;
       const engaged =
-        phase !== 'idle' || activeNotice.current || !!mapped.current || typing || happy;
+        phase !== 'idle' ||
+        (!managed && activeNotice.current) ||
+        !!mapped.current ||
+        typing ||
+        happy;
       if (engaged) lastAwake = now;
       lastAwake = Math.max(lastAwake, lastPointer.current);
       const quiet = now - lastAwake;
-      const sleep = quiet >= 30000 && !preview;
-      const life = catMotion?.step({
+      let sleep = quiet >= 30000 && !preview;
+      let life = catMotion?.step({
         now,
         quiet,
         sleep,
@@ -436,13 +564,186 @@ export function DesktopPetCanvasRenderer({
         blocked: preview || engaged || clicked || scrolling || closing,
         still,
       });
+      // 无猫科动作的模型以自身实际俯身量提供同样的姿态输入。
+      const naturalSleep = sleep;
+      const restingBody = catMotion ? 0 : smoothStep((quiet - 26200) / 2700);
+      const situation: PetSituation = {
+        cat: character,
+        input: typing
+          ? 'typing'
+          : mouse
+            ? scrolling
+              ? 'scroll'
+              : 'mouse'
+            : happy
+              ? 'pet'
+              : 'none',
+        reduced: still,
+        life: sleep
+          ? 'sleep'
+          : life?.mode === 'loaf' || restingBody > 0
+            ? 'loaf'
+            : life?.mode === 'groom'
+              ? 'groom'
+              : life?.mode === 'watch'
+                ? 'watch'
+                : 'sit',
+      };
+      const goal = event && live ? resolveScene(live.intent, situation) : null;
+      let noticeWeight = 0;
+      if (managed) {
+        const interrupt =
+          lastLife.mode === 'groom' && life?.mode !== 'groom' && (mouse || typing || happy);
+        const source = interrupt ? lastLife : life;
+        const current = source
+          ? paintCalico(source, () => {}, now)
+          : { fold: restingBody, lift: 0, lick: 0 };
+        const busy = typing || mouse || happy;
+        const oldNotice = pilot.notice;
+        const requested =
+          goal && !goal.explicit && goal.action === 'call' && event && event.text
+            ? { ...goal, action: 'auto' as const }
+            : goal;
+        pilot = stepNotice(pilot, {
+          now,
+          dt,
+          state: situation,
+          signal: event,
+          goal: requested,
+          fold: current.fold,
+          lift: current.lift,
+          lick: current.lick,
+          leftBusy: busy,
+          rightBusy: typing,
+          airborne: catAction === 'bounce' && pilot.age < 780,
+        });
+        pilot.notice = perceive(
+          oldNotice,
+          event,
+          goal,
+          situation,
+          now,
+          live?.merged ?? false,
+          pilot.lift > 0.01 || pilot.stage === 'release' || pilot.action === 'bounce' || happy,
+          eyeOpening,
+          anchorRef.current?.id === event?.id ? anchorRef.current?.side : undefined
+        );
+        const cue = pilot.notice;
+        if (sleep && pilot.stage !== 'release') pilot.opening = cue.opening;
+        if (pilot.stage === 'release' && pilot.fromFold > 0 && cue.active)
+          pilot.opening = cue.opening;
+
+        if (pilot.awake) {
+          lastAwake = now;
+          catMotion?.reset();
+          life = { mode: 'idle', progress: 0 };
+          sleep = false;
+          pilot.awake = false;
+        }
+        if (pilot.stage === 'release') {
+          sleep = false;
+          typing = mouse = false;
+          life = pilot.fold
+            ? { mode: 'wake', progress: pilot.fold, opening: pilot.opening }
+            : { mode: 'groom', progress: 1 - 0.21 * inverse(pilot.lift) };
+        } else if (sleep && pilot.opening > 0) {
+          life = { mode: 'wake', progress: pilot.fold, opening: pilot.opening };
+          sleep = false;
+        }
+        if (pilot.action !== 'auto' || pilot.stage === 'release') {
+          pose = pilot.action;
+          typing = mouse = false;
+          lastAwake = now;
+          if (pilot.stage !== 'release') {
+            life = { mode: 'idle', progress: 0 };
+            sleep = false;
+          }
+        }
+        if (goal && event && !still) {
+          const age = now - event.at;
+          noticeWeight =
+            live?.merged || goal.strength === 0 || goal.action === 'still'
+              ? 0
+              : smoothStep(age / 180) *
+                (1 - smoothStep((age - (goal.attention === 'high' ? 1340 : 560)) / 430)) *
+                goal.strength;
+          if (noticeWeight && !sleep && !pilot.lift)
+            look = { x: 0, y: goal.attention === 'low' ? 0.6 : -0.65 };
+          if (!happy && !pilot.lift && !sleep && age > 115) {
+            const autoFace =
+              goal.action === 'rest'
+                ? 'sleepy'
+                : goal.action === 'call' || goal.action === 'tilt'
+                  ? 'curious'
+                  : goal.action === 'sulk'
+                    ? 'worried'
+                    : ['wave', 'bounce', 'cheer'].includes(goal.action)
+                      ? 'smile'
+                      : goal.action === 'pat'
+                        ? 'love'
+                        : 'auto';
+            if (
+              pilot.action !== 'auto' ||
+              age < 1300 ||
+              goal.attention === 'high' ||
+              goal.action === 'still'
+            )
+              face = goal.expression === 'auto' ? autoFace : goal.expression;
+          }
+        }
+        // 只在重要提醒已接稳时维持关注，低优先级消息不重置空闲计时。
+        if (goal?.attention === 'high' && pilot.stage !== 'release' && !pilot.fold && !pilot.lift)
+          lastAwake = now;
+        if (pilot.action === 'still') look = null;
+        lastLife = life ?? { mode: 'idle', progress: 0 };
+      }
+      const cue = pilot.notice;
+      // 一旦中途变更目标或输入，先收回上一侧的腕点，不把方向瞬间翻转。
+      const desiredPoint = cue.side * cue.point;
+      pointing = still
+        ? 0
+        : pointing + Math.max(-dt / 280, Math.min(dt / 280, desiredPoint - pointing));
+      const looking =
+        managed &&
+        cue.active &&
+        !pilot.lick &&
+        !pilot.lift &&
+        pilot.stage !== 'release' &&
+        pilot.action !== 'bounce';
+      const anchor = anchorRef.current?.id === cue.id ? anchorRef.current : null;
+      tapOffset = still
+        ? 0
+        : tapOffset + Math.max(-dt / 115, Math.min(dt / 115, cue.tap - tapOffset));
       // 猫咪共用关节和预设。通知退出复用共享 150ms 剩余曲线，动作结束时关节缓慢归位。
       if (catPose) {
         if (catAction !== pose) {
           catAction = pose;
           catActionAt = now;
         }
-        const desired = calicoPreset(pose, now - catActionAt, still ? 0 : 1);
+        const age = managed && pilot.action !== 'auto' ? pilot.age : now - catActionAt;
+        const duration = durations[pose];
+        const envelope =
+          managed &&
+          pilot.action !== 'auto' &&
+          pose !== 'bounce' &&
+          pose !== 'pat' &&
+          pose !== 'rest'
+            ? smoothStep(age / 200) * (1 - smoothStep((age - duration + 280) / 280))
+            : 1;
+        const desired = calicoPreset(pose, age, still ? 0 : envelope);
+        if (managed && goal) {
+          desired.ears += noticeWeight * (character === 'calico' ? 10 : 5);
+          desired.tail += noticeWeight * (character === 'ginger' ? 6 : 3);
+          if (!sleep && !pilot.lift) {
+            desired.nod -= noticeWeight * (doudou ? 6 : 3);
+            desired.tilt += noticeWeight * (doudou ? -5 : ginger ? -2 : 1);
+          }
+          if (pose === 'wag') desired.tail = 12 * Math.sin(age / 210) * envelope;
+          if (pose === 'wave' || pose === 'call' || pose === 'cheer') {
+            desired.leftY *= 0.86 + 0.14 * goal.strength;
+            desired.rightY *= 0.86 + 0.14 * goal.strength;
+          }
+        }
         // 花卷的腹缘较低，庆祝高点多抬约 3 个单位，避免肚皮遮住趾尖。
         if (character === 'calico' && pose === 'cheer') desired.bodyY *= 1.4;
         // 年糕的脸颊比花卷宽，挥手和呼叫需向外让出掌心的位置。
@@ -482,9 +783,14 @@ export function DesktopPetCanvasRenderer({
       }
       const gaze = (gazeStateRef.current = stepDesktopPetGaze(
         gazeStateRef.current,
-        still || sleep || waking || restingCat || observing
-          ? null
-          : (life && calicoLook(life)) || look,
+        looking
+          ? {
+              x: cue.gaze * (anchor ? anchor.x : cue.side * 0.83),
+              y: cue.gaze * (anchor ? anchor.y : -0.97) - 0.07,
+            }
+          : still || sleep || waking || restingCat || observing
+            ? null
+            : (life && calicoLook(life)) || look,
         dt
       ));
       // 视线先锁定，颈部和肩膀依次跟进，急转时不直接翻转身体。
@@ -500,7 +806,8 @@ export function DesktopPetCanvasRenderer({
         shoulderX *= retain;
         shoulderY *= retain;
       }
-      const waitingForWork = !catMotion && !engaged && !mouse && quiet > 620;
+      const waitingForWork =
+        !catMotion && !engaged && (!managed || pose === 'auto') && !mouse && quiet > 620;
       folded +=
         ((waitingForWork ? 1 : 0) - folded) * (1 - Math.exp(-dt / (waitingForWork ? 150 : 40)));
       if (folded < 0.001) folded = 0;
@@ -508,7 +815,16 @@ export function DesktopPetCanvasRenderer({
       if (closing) down *= retain;
       else
         down +=
-          (((pose === 'rest' || (sleep && !restingCat)) && !catMotion && !still ? 1 : 0) - down) *
+          ((!catMotion && !still
+            ? pose === 'rest'
+              ? 1
+              : managed
+                ? pilot.fold
+                : sleep && !restingCat
+                  ? 1
+                  : 0
+            : 0) -
+            down) *
           (1 - Math.exp(-dt / 155));
       nod +=
         ((!catMotion && pose === 'nod' && !typing && !mouse && !still
@@ -655,17 +971,25 @@ export function DesktopPetCanvasRenderer({
                 : working
                   ? Math.sin(t / 170) * 2
                   : 0);
-      const gesture = life
-        ? paintCalico(
-            life,
-            attr,
-            now,
-            catPose?.fold,
-            catPose?.bodyY,
-            dengpao ? 119 : ginger ? 123 : doudou ? lipY : undefined,
-            dengpao ? 0.12 : ginger ? 0.14 : undefined
-          )
-        : null;
+      let gesture =
+        catMotion && life
+          ? paintCalico(
+              life,
+              attr,
+              now,
+              catPose?.fold,
+              catPose?.bodyY,
+              dengpao ? 119 : ginger ? 123 : doudou ? lipY : undefined,
+              dengpao ? 0.12 : ginger ? 0.14 : undefined
+            )
+          : null;
+      if (managed && pilot.stage === 'release' && gesture && pilot.lift) {
+        gesture = { ...gesture, lift: pilot.lift, lick: pilot.lick };
+        const anchor = dengpao ? 119 : ginger ? 123 : doudou ? lipY : 125;
+        attr('tongue', 'visibility', pilot.lick > 0.01 ? 'visible' : 'hidden');
+        show('tongue', pilot.lick > 0.01);
+        move('tongue', `translate(0 ${anchor}) scale(1 ${pilot.lick}) translate(0 ${-anchor})`);
+      }
       // 灯泡将歪头和点头的一部分分给肩胸。上身以坐姿底部为支点，
       // 头部只补剩余转角和位移，避免抚摸、舔爪时口鼻偏离腕点。
       const chestTurn = dengpao ? headAccent * 0.36 : 0;
@@ -725,7 +1049,7 @@ export function DesktopPetCanvasRenderer({
           emphasis * 5;
         move(
           'head',
-          xy(collarX + neckX * 2.5, collarY + lift + neckY * 3) +
+          xy(collarX + neckX * 2.5, collarY + lift + neckY * 3 - (looking ? cue.lift : 0)) +
             ` rotate(${round(tilt - neckX * 3)} 155 130)`
         );
       } else {
@@ -733,7 +1057,14 @@ export function DesktopPetCanvasRenderer({
           'head',
           xy(
             neckX * 11 - 15 * patAmount - 12 * reach,
-            bob + neckY * 10 + patAmount * 22 + reach * 6 + down * 34 + nod * 7 - emphasis * 15
+            bob -
+              (looking ? cue.lift : 0) +
+              neckY * 10 +
+              patAmount * 22 +
+              reach * 6 +
+              down * 34 +
+              nod * 7 -
+              emphasis * 15
           ) + ` rotate(${round(tilt)} 150 174)`
         );
       }
@@ -769,6 +1100,7 @@ export function DesktopPetCanvasRenderer({
         const depth = side * yaw;
         const angle =
           (catPose?.ears ?? 0) +
+          cue.ear +
           (side < 0 ? 1 : 0.62) * flick +
           depth * 4 +
           pitch * 3 +
@@ -823,14 +1155,16 @@ export function DesktopPetCanvasRenderer({
         // 转动、呼吸、蹬地和趴卧均继承躯干。这里只让长毛在折腕时垂落。
         move('ruff', `translate(0 ${round(-8 + 24 * f)}) scale(1 .89)`);
       }
-      const closed =
+
+      let closed =
         (slowBlink && slowTime > 135 && slowTime < 390) ||
         sleep ||
-        (waking && gesture?.closed === true) ||
+        (waking && (gesture?.closed === true || pilot.opening < 0.1)) ||
         (catPose?.pat ?? 0) > 0.6 ||
-        (grooming && life.progress > 0.14 && life.progress < 0.86) ||
-        (blink && !waking) ||
+        (life?.mode === 'groom' && life.progress > 0.14 && life.progress < 0.86) ||
+        (blink && !waking && !looking) ||
         (face === 'smile' &&
+          !looking &&
           !ginger &&
           !dengpao &&
           !(
@@ -855,6 +1189,33 @@ export function DesktopPetCanvasRenderer({
           );
         } else show(name, visible);
       };
+      // 睡着时猫科折腕会额外收窄眼睛。通知期间只保留一层开度，避免半睁被重复裁剪。
+      const receiving = cue.active && !grooming && !catPose?.pat && face !== 'sleepy';
+      if (receiving) {
+        eyeOpening =
+          naturalSleep && pilot.stage !== 'release'
+            ? cue.opening
+            : Math.max(eyeOpening, cue.opening);
+        closed = eyeOpening < 0.045;
+        if (dengpao) move('slowLid', '');
+      } else eyeOpening = closed ? 0 : 1;
+      if (managed) {
+        if (receiving && catMotion) {
+          const h = eyeOpening;
+          const top = 3 - 27 * h,
+            bottom = 4 + 18 * h;
+          attr(
+            'lidOpening',
+            'd',
+            `M-28 ${top} Q0 ${top + 6 * (1 - h)} 28 ${top} V${bottom} Q0 ${bottom + 6 * (1 - h)} -28 ${bottom}Z`
+          );
+        } else if (!catMotion)
+          move(
+            'openEye',
+            receiving && eyeOpening < 1 ? `scale(1 ${Math.max(0.045, eyeOpening)})` : ''
+          );
+      }
+
       expression('openEye', !closed, true);
       expression('closedEye', closed);
       expression('brow', face === 'worried' || face === 'curious');
@@ -893,7 +1254,7 @@ export function DesktopPetCanvasRenderer({
                   : '';
       const label = parts.get('mark')?.[0];
       if (label && label.textContent !== mark) label.textContent = mark;
-      show('emotion', !!mark);
+      show('emotion', !!mark && (!managed || !event));
       move('emotion', xy(0, pulse * 3));
       // 设备在独立的小范围内跟踪原始目标，短划也能看见，不受瞳孔死区影响。
       const follow = 1 - Math.exp(-dt / 32);
@@ -1022,6 +1383,9 @@ export function DesktopPetCanvasRenderer({
           ? (l ? (wristRest[0] - 112) * (1 - reach) : wristRest[1] - 212) *
             (1 - Math.min(1, Math.abs(l ? catPose.leftY : catPose.rightY) / 34))
           : 0;
+        // 只让空闲侧沿短弧指向气泡，趴卧时另一爪保持折腕。
+        const indicate = Math.max(0, (l ? -1 : 1) * pointing);
+        const baseX = l ? 112 : 212;
         const px =
             (l ? 112 : 212) + x + inset + (catPose ? (l ? catPose.leftX : catPose.rightX) : 0),
           py =
@@ -1029,19 +1393,34 @@ export function DesktopPetCanvasRenderer({
             y +
             (catPose ? (l ? catPose.leftY : catPose.rightY) : 0) +
             (ginger && !typing ? 3 * (1 - reach) : 0);
+        // 用气泡中心到腕点的方向做小幅探出，限制横向变化，避免像挥手。
+        const tap = indicate > 0 ? tapOffset : 0;
+        const aimX = anchor ? (anchor.x * 320) / 2.8 + 160 : l ? 62 : 258;
+        const targetX =
+          tap * Math.max(-4, Math.min(4, (aimX - (l ? 34 : 285)) * 0.053)) +
+          px +
+          ((l ? 34 : 285) - px) * indicate -
+          (l ? 1 : -1) * 11 * Math.sin(Math.PI * indicate);
+        const targetY =
+          py +
+          ((cat ? 110 : 125) + 19 * pilot.fold - py) * indicate +
+          9 * Math.sin(Math.PI * indicate) -
+          14 * tap;
         if (gesture) {
           const arm = calicoArm(
             l,
             sx,
             sy,
-            px,
-            py,
-            gesture,
+            targetX,
+            targetY,
+            indicate
+              ? { ...gesture, fold: gesture.fold * (1 - smoothStep(indicate / 0.72)) }
+              : gesture,
             catPose?.pat,
             reach,
             dengpao ? 170 : ginger ? 174 : undefined
           );
-          if (ginger || dengpao) {
+          if (ginger || dengpao || character === 'calico') {
             // 条纹方向取肩到腕的局部向量，腕端保持袜色；折腕时限制最小渐变跨度。
             const sleeve = l ? 'sleeveL' : 'sleeveR';
             const span = Math.max(1, Math.hypot(arm.wristX, arm.wristY));
@@ -1075,8 +1454,8 @@ export function DesktopPetCanvasRenderer({
           move(l ? 'pad' : 'padR', arm.rotation);
           return;
         }
-        const len = Math.hypot(px - sx, py - sy);
-        const angle = (Math.atan2(sx - px, py - sy) * 180) / Math.PI;
+        const len = Math.hypot(targetX - sx, targetY - sy);
+        const angle = (Math.atan2(sx - targetX, targetY - sy) * 180) / Math.PI;
         // 腕部以独立切线收口，挥手时掌心朝外，摸头时趾尖指向耳根。
         const bend = l ? -5 - 7 * reach + 21 * patAmount + 15 * waveAmount : 6;
         const wrist = l ? 48 * patAmount + waveAmount * (wave * 20 + 14) + reach * 26 : 0;
@@ -1091,7 +1470,7 @@ export function DesktopPetCanvasRenderer({
           `M-18 0 C-19 -21 19 -21 18 0 C${round(17 + bend)} ${mid} ${tip(15, -17)} ${tip(16, -4)} C${tip(18, 16)} ${tip(-17, 16)} ${tip(-16, -4)} C${tip(-15, -17)} ${round(-17 + bend)} ${mid} -18 0Z`
         );
         move(part, xy(sx, sy) + ` rotate(${round(angle)})`);
-        move(side, xy(x, y));
+        move(side, indicate ? xy(targetX - baseX, targetY - 222) : xy(x, y));
         const rotation = `rotate(${round(angle + wrist)})`;
         move(l ? 'toesL' : 'toesR', rotation);
         if (l) move('pad', rotation);
@@ -1101,6 +1480,11 @@ export function DesktopPetCanvasRenderer({
       if (!gesture) show('toesL', waveAmount <= 0.52);
       limb('left', lx + motion[0].x, ly + motion[0].y);
       limb('right', dx + motion[1].x, dy + motion[1].y);
+      if (parts.has('loaf') && gesture) {
+        const amount =
+          smoothStep(Math.abs(pointing) / 0.34) * smoothStep((gesture.fold - 0.25) / 0.45);
+        shoulder(Math.sign(pointing), amount, gesture.fold, now);
+      }
       show('tapL', typing && left > 5);
       show('tapR', typing && right > 5);
 
@@ -1119,7 +1503,14 @@ export function DesktopPetCanvasRenderer({
         rootRef.current.dataset.behaviorLifecycle = lifecycle;
       // 繁忙动画跟随屏幕刷新，稳定后让出帧；输入可立即取消等待。
       const resting =
-        !preview && !engaged && !waking && !grooming && !observing && !slowBlink && quiet > 1800;
+        !preview &&
+        !managed &&
+        !engaged &&
+        !waking &&
+        !grooming &&
+        !observing &&
+        !slowBlink &&
+        quiet > 1800;
       const delay = resting ? (sleep && quiet > 31200 ? 120 : 60) : 0;
       if (delay) wait = window.setTimeout(request, delay);
       else request();
@@ -1133,7 +1524,7 @@ export function DesktopPetCanvasRenderer({
       pause();
       resetCatMotion();
     };
-  }, [still, preview, coat, character, hidden]);
+  }, [still, preview, character, hidden]);
 
   useEffect(() => {
     if (forceDrawError) {
@@ -1154,7 +1545,9 @@ export function DesktopPetCanvasRenderer({
       data-behavior-id={plan.behaviorId}
       data-behavior-lifecycle={plan.behaviorLifecycle}
       data-input-behavior={keyboardStateRef.current.behaviorId}
-      data-coat={dengpao ? dengpaoCoat : ginger ? gingerCoat : coat}
+      data-coat={
+        character === 'calico' ? calicoCoat : dengpao ? dengpaoCoat : ginger ? gingerCoat : coat
+      }
       style={{ containerType: 'inline-size' }}
       className="relative h-full w-full select-none overflow-hidden bg-transparent"
       onMouseLeave={() => {
@@ -1170,7 +1563,7 @@ export function DesktopPetCanvasRenderer({
       >
         <g
           ref={scene}
-          key={character + coat}
+          key={character}
           style={{ cursor: preview ? 'pointer' : 'grab' }}
           onMouseEnter={() => onHitRegion?.('model-body')}
           onMouseDown={(e) => {
@@ -1209,16 +1602,35 @@ export function DesktopPetCanvasRenderer({
           ) : dengpao ? (
             <DengpaoPet coat={dengpaoCoat} body={body} />
           ) : doudou ? (
-            <DoudouPet body={body} />
+            <DoudouPet shoulder body={body} />
           ) : (
-            <GardenPet breed={character} body={body} coat={gingerCoat} />
+            <GardenPet
+              calico={calicoCoat}
+              shoulder
+              breed={character}
+              body={body}
+              coat={gingerCoat}
+            />
           )}
         </g>
       </svg>
       <span className="sr-only" data-testid="desktop-pet-canvas-phase">
         {plan.phase}
       </span>
-      {!settling && plan.bubbleText && (
+      {sceneIntent && !hidden && (
+        <PetMessage
+          key={sceneIntent.eventId}
+          intent={sceneIntent}
+          text={runtime.bubble?.text ?? ''}
+          character={character}
+          mouse={
+            performance.now() - lastPointer.current < 800 ||
+            performance.now() - scroll.current.at < 340
+          }
+          anchor={anchorRef}
+        />
+      )}
+      {!sceneIntent && !settling && plan.bubbleText && (
         <div
           title={limitBubble(plan.bubbleText)}
           className="pointer-events-none absolute inset-x-[4%] top-[1%] mx-auto w-fit max-w-[92%] rounded-xl border border-amber-200 bg-[#fff8e9] px-2 py-0.5 text-center font-medium leading-tight text-[#452938] shadow-sm after:absolute after:left-1/2 after:top-full after:-translate-x-1/2 after:border-[5px] after:border-transparent after:border-t-[#fff8e9]"

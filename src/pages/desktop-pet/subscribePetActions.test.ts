@@ -80,3 +80,47 @@ test('push beats late startup data, idle never polls, and resume synchronizes on
     vi.useRealTimers();
   }
 });
+
+test('resume expires the last intent even if the native revision did not change', async () => {
+  vi.useFakeTimers();
+  const listeners = new Map();
+  io.listen.mockImplementation(async (name, fn) => {
+    listeners.set(name, fn);
+    return () => {};
+  });
+  const snapshot = {
+    revision: 4,
+    target: 'desktop-pet',
+    connected: true,
+    intent: {
+      eventId: 'waiting',
+      internalEvent: 'agent.waiting_input',
+      phase: 'waiting',
+      priority: 90,
+      expiresAt: new Date(Date.now() + 500).toISOString(),
+      petReaction: { mode: 'smart', action: 'call', expression: 'curious' },
+      bubble: { text: 'wait' },
+    },
+  };
+  io.connectMascotTarget.mockResolvedValue(snapshot);
+  io.getMascotTargetSnapshot.mockResolvedValue(snapshot);
+  io.disconnectMascotTarget.mockResolvedValue({});
+  let state = createDesktopPetRuntime();
+  const stop = subscribePetActions((fn) => {
+    state = fn(state);
+  });
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.bubble?.text).toBe('wait');
+    const visible = listeners.get('cc-notice://pet-visible');
+    visible({ payload: false });
+    await vi.advanceTimersByTimeAsync(700);
+    visible({ payload: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.activeIntent).toBeNull();
+    expect(state.bubble).toBeNull();
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+});

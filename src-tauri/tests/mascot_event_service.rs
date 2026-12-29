@@ -184,6 +184,7 @@ fn direct_action_replaces_deadline_and_pushes_only_effective_changes() {
     let now = "2026-12-18T02:00:00Z";
     let mut changes = s.subscribe_actions();
     let reaction = PetReaction {
+        presentation: Default::default(),
         bubble_text: Some("🐾".repeat(50)),
         action: PetAction::Wave,
         expression: PetExpression::Love,
@@ -224,6 +225,7 @@ fn preview_restores_latest_action_and_resolves_auto_before_delivery() {
     changes.borrow_and_update();
     let mut a = MascotEventService::intent_from_relay(&relay_request(now), "agent.completed");
     a.pet_reaction = Some(PetReaction {
+        presentation: Default::default(),
         action: PetAction::Auto,
         expression: PetExpression::Auto,
         bubble_text: None,
@@ -328,4 +330,38 @@ fn replacing_preview_never_restores_old_preview() {
     s.start_test_session(MascotPhase::Done, None, 30000, now);
     s.start_test_session(MascotPhase::Failed, None, 5000, now);
     assert!(s.stop_test_session(now).is_none());
+}
+
+#[test]
+fn mascot_event_preserves_choice_and_internal_event_without_leaking_hidden_text() {
+    use cc_notice::core::mascot_event::PetReaction;
+    use serde_json::{from_value, json, to_value};
+    let now = "2026-12-18T02:00:00Z";
+    for rule in [
+        json!({"action":"auto","expression":"auto"}),
+        json!({"action":"auto","expression":"auto","mode":"intent","intent":"help","level":"warm","play":"once","showText":false,"messageStyle":"strip","bubbleText":"保留"}),
+        json!({"action":"cheer","expression":"smile","messageStyle":"symbol","bubbleText":"保留"}),
+    ] {
+        let reaction: PetReaction = from_value(rule.clone()).unwrap();
+        assert_eq!(to_value(&reaction).unwrap(), rule);
+        let mut intent =
+            MascotEventService::intent_from_relay(&relay_request(now), "agent.completed");
+        intent.pet_reaction = Some(reaction);
+        let mut service = MascotEventService::default();
+        service.play_action(intent, now);
+        let delivered = to_value(service.current().unwrap()).unwrap();
+        assert_eq!(delivered["internalEvent"], "agent.completed");
+        assert_eq!(
+            delivered["petReaction"]["mode"],
+            if rule["mode"] == "intent" {
+                json!("intent")
+            } else if rule["action"] == "auto" {
+                json!("smart")
+            } else {
+                json!(null)
+            }
+        );
+        assert!(delivered["bubble"].is_null());
+        assert!(delivered["petReaction"]["bubbleText"].is_null());
+    }
 }

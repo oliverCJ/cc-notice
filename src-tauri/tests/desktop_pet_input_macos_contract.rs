@@ -146,3 +146,21 @@ fn pairs_function_rows_and_separates_keypad_and_modifiers() {
         assert_eq!(z.take_frame().0, 0);
     }
 }
+
+#[test]
+fn repeated_fn_flag_does_not_leave_the_outer_paw_held_after_release() {
+    use cc_notice::app_services::desktop_pet_input::macos::KeyboardRegions;
+    let mut zones = KeyboardRegions::default();
+    // Fn 与底排共享区；重复的 flagsChanged 不能算作第二次按下。
+    zones.change(63, true);
+    zones.change(63, true);
+    zones.take_frame();
+    zones.change(63, false);
+    assert_eq!(zones.take_frame(), (0, 0));
+    zones.change(6, true);
+    zones.change(63, true);
+    zones.change(63, false);
+    assert_eq!(zones.take_frame(), (1 << 8, 1 << 8));
+    zones.change(6, false);
+    assert_eq!(zones.take_frame(), (0, 0));
+}

@@ -302,9 +302,11 @@ export function createDefaultOutputForType(
     };
   }
 
-  if(type==='desktop-pet') {
-    const petReaction = internalEvent==='agent.completed'?{action:'cheer',expression:'smile'} as const:internalEvent==='agent.waiting_input'?{action:'call',expression:'curious'} as const:internalEvent==='agent.failed'?{action:'sulk',expression:'worried'} as const:{action:'auto',expression:'auto'} as const;
-    return {...createDefaultOutputForType('desktop-notice',internalEvent),type,petReaction,durationMs:3000};
+  if (type === 'desktop-pet') {
+    return {
+      ...createDefaultOutputForType('desktop-notice', internalEvent), type,
+      petReaction: { mode: 'smart', action: 'auto', expression: 'auto' }, durationMs: 3000
+    };
   }
   if (type === 'desktop-notice') {
     return {

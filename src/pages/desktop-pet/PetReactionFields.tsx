@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { cycle } from './petHandoff';
 import { useI18n } from '@/i18n';
 import { characters, useCharacter } from './characters';
 import { supportsAction } from '@/domain/petReaction';
@@ -8,9 +10,9 @@ import {
   phaseForEvent,
   bubbleLimit,
   limitBubble,
-  effectiveReaction,
+  petIntents,
+  normalizePetReaction,
   type PetReaction,
-  defaultReaction,
 } from '@/domain/petReaction';
 import { createDesktopPetRuntime } from '@/domain/desktopPet';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
@@ -43,7 +45,7 @@ export function ReactionFields({
           }}
         >
           {Object.keys(petActions)
-            .filter((id) => events || id !== 'auto')
+            .filter((id) => id !== 'auto')
             .filter((id) => supportsAction(id as PetReaction['action'], characters[character].kind))
             .map((id) => (
               <option key={id} value={id}>
@@ -58,6 +60,7 @@ export function ReactionFields({
           className={field}
           disabled={value.action === 'auto'}
           value={
+            (events && value.expression === 'auto') ||
             allowedFaces[value.action].includes(value.expression)
               ? value.expression
               : allowedFaces[value.action][0]
@@ -66,7 +69,10 @@ export function ReactionFields({
             change({ ...value, expression: e.target.value as PetReaction['expression'] })
           }
         >
-          {allowedFaces[value.action].map((id) => (
+          {(events && !allowedFaces[value.action].includes('auto')
+            ? ['auto', ...allowedFaces[value.action]]
+            : allowedFaces[value.action]
+          ).map((id) => (
             <option key={id} value={id}>
               {value.action === 'auto' ? t('pet.autoFace') : t('pet.face.' + id)}
             </option>
@@ -78,7 +84,7 @@ export function ReactionFields({
 }
 export function PetOutputFields({
   internalEvent = '',
-  value = defaultReaction,
+  value = { mode: 'smart', action: 'auto', expression: 'auto' },
   change,
   duration,
   onDuration,
@@ -93,42 +99,163 @@ export function PetOutputFields({
   const [character] = useCharacter();
   const [coat] = useCoat(character);
   const phase = phaseForEvent(internalEvent);
+  const { mode, play } = normalizePetReaction(value);
+  const [revision, replay] = useState(0);
+  const ms = duration ?? 3000;
+  const show = value.showText !== false && value.messageStyle !== 'symbol';
+  const text = show ? value.bubbleText?.trim() : undefined;
+  const mood =
+    mode === 'custom' ? value.action : mode === 'intent' ? (value.intent ?? 'notify') : '';
+  const conflict =
+    (phase === 'failed' && ['joy', 'cheer', 'bounce', 'affection'].includes(mood)) ||
+    (phase === 'done' && ['concern', 'sulk'].includes(mood)) ||
+    (phase === 'waiting' && ['quiet', 'rest'].includes(mood));
+  // 预览只向本地渲染器传入草稿，不向桌宠窗口发送测试事件。
+  const previewId = JSON.stringify([revision, internalEvent, ms, value]);
+  function selectMode(next: NonNullable<PetReaction['mode']>) {
+    if (next === mode) return;
+    const base: PetReaction = {
+      action: 'auto',
+      expression: 'auto',
+      mode: next,
+      bubbleText: value.bubbleText,
+      showText: value.showText,
+      messageStyle: value.messageStyle,
+    };
+    if (next === 'custom') change({ ...base, ...eventPresets[phase], play: 'once' });
+    else if (next === 'intent')
+      change({
+        ...base,
+        intent:
+          phase === 'failed'
+            ? 'concern'
+            : phase === 'done'
+              ? 'joy'
+              : phase === 'waiting'
+                ? 'help'
+                : 'notify',
+        level: 'normal',
+      });
+    else change(base);
+  }
+  function select<T extends string>(
+    name: string,
+    group: string,
+    options: readonly T[],
+    current: T,
+    set: (key: T) => void
+  ) {
+    return (
+      <label className="grid gap-1 text-xs">
+        <span>{t('pet.' + name)}</span>
+        <select
+          className={field}
+          aria-label={t('pet.' + name)}
+          value={current}
+          onChange={(e) => set(e.target.value as T)}
+        >
+          {options.map((k) => (
+            <option key={k} value={k}>
+              {t('pet.' + group + '.' + k)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
   return (
-    <section className="col-span-full grid items-center gap-4 rounded-2xl border bg-muted/30 p-4 sm:grid-cols-[160px_1fr]">
-      <div className="mx-auto h-36 w-40">
-        <DesktopPetCanvasRenderer
-          runtime={{
-            ...idle,
-            phase,
-            bubble: value.bubbleText?.trim()
-              ? { text: value.bubbleText.trim(), expiresAt: '' }
-              : null,
-          }}
-          coat={coat}
-          preview
-          reaction={effectiveReaction(value, phase)}
-        />
+    <section className="col-span-full grid items-center gap-4 rounded-2xl border bg-muted/30 p-4 sm:grid-cols-[180px_1fr]">
+      <div className="mx-auto w-full max-w-[200px] text-center">
+        <div className="aspect-[320/368]">
+          <DesktopPetCanvasRenderer
+            runtime={{
+              ...idle,
+              phase,
+              activeIntent: {
+                eventId: previewId,
+                internalEvent,
+                phase,
+                source: 'rule-preview',
+                priority: 0,
+                createdAt: '',
+                expiresAt: null,
+                durationMs: ms,
+                interruptPolicy: 'interruptible',
+                petReaction: value,
+                bubble: text ? { text } : undefined,
+              },
+              bubble: text ? { text, expiresAt: '' } : null,
+            }}
+            coat={coat}
+            preview
+          />
+        </div>
+        <button type="button" className="text-xs text-primary" onClick={() => replay((v) => v + 1)}>
+          {t('pet.replay')}
+        </button>
       </div>
-      <div className="space-y-3">
-        <ReactionFields events value={value} change={change} />
-        {value.action === 'auto' && <PresetInfo phase={phase} />}
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              [t('pet.complete'), 'cheer', 'smile'],
-              [t('pet.wait'), 'call', 'curious'],
-              [t('pet.failed'), 'sulk', 'worried'],
-            ] as const
-          ).map(([title, action, expression]) => (
+      <div className="min-w-0 space-y-3">
+        <div className="flex flex-wrap gap-1 rounded-lg bg-background p-1">
+          {(['smart', 'intent', 'custom'] as const).map((m) => (
             <button
-              key={title}
+              key={m}
               type="button"
-              className="rounded-full border bg-background px-3 py-1 text-xs hover:border-primary"
-              onClick={() => change({ ...value, action, expression })}
+              aria-pressed={mode === m}
+              onClick={() => selectMode(m)}
+              className="flex-1 rounded-md px-2 py-1.5 text-xs font-medium aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             >
-              {title}
+              {t('pet.mode.' + m)}
             </button>
           ))}
+        </div>
+        {mode === 'smart' && <p className="text-xs text-muted-foreground">{t('pet.smartHint')}</p>}
+        {mode === 'intent' && (
+          <div className="grid grid-cols-2 gap-2">
+            {select('aimLabel', 'aim', petIntents, value.intent ?? 'notify', (intent) =>
+              change({ ...value, intent })
+            )}
+            {select(
+              'levelLabel',
+              'level',
+              ['quiet', 'normal', 'warm'] as const,
+              value.level ?? 'normal',
+              (level) => change({ ...value, level })
+            )}
+          </div>
+        )}
+        {mode === 'custom' && (
+          <>
+            <ReactionFields events value={value} change={change} />
+            {select('playLabel', 'play', ['once', 'repeat'] as const, play, (play) =>
+              change({ ...value, play })
+            )}
+            {ms < cycle[value.action] + 160 && (
+              <p className="text-xs text-muted-foreground">{t('pet.shortHint')}</p>
+            )}
+          </>
+        )}
+        {conflict && (
+          <p role="status" className="text-xs text-amber-700 dark:text-amber-300">
+            {t('pet.conflict')}
+          </p>
+        )}
+        <div className="grid grid-cols-2 items-end gap-2">
+          {select(
+            'styleLabel',
+            'style',
+            ['auto', 'bubble', 'strip', 'symbol'] as const,
+            value.messageStyle ?? 'auto',
+            (messageStyle) => change({ ...value, messageStyle })
+          )}
+          <label className="flex h-8 items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              disabled={value.messageStyle === 'symbol'}
+              checked={show}
+              onChange={(e) => change({ ...value, showText: e.target.checked })}
+            />
+            {t('pet.showText')}
+          </label>
         </div>
         <label className="grid gap-1 text-xs">
           <span>
@@ -137,6 +264,7 @@ export function PetOutputFields({
           <input
             className={field}
             aria-label={t('pet.bubble')}
+            disabled={!show}
             placeholder={t('pet.example')}
 
             value={value.bubbleText ?? ''}
@@ -149,14 +277,17 @@ export function PetOutputFields({
           {t('pet.playTime')}
           <select
             className={field}
-            value={duration ?? 3000}
+            aria-label={t('pet.playTime')}
+            value={ms}
             onChange={(e) => onDuration(Number(e.target.value))}
           >
-            {[1000, 2000, 3000, 5000, 10000, 15000].map((ms) => (
-              <option key={ms} value={ms}>
-                {t('pet.seconds', { count: ms / 1000 })}
-              </option>
-            ))}
+            {Array.from(new Set([500, 1000, 2000, 3000, 5000, 10000, 15000, ms]))
+              .sort((a, b) => a - b)
+              .map((ms) => (
+                <option key={ms} value={ms}>
+                  {t('pet.seconds', { count: ms / 1000 })}
+                </option>
+              ))}
           </select>
         </label>
         <p className="text-xs text-muted-foreground">{t('pet.ruleHint')}</p>

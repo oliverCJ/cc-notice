@@ -1,3 +1,5 @@
+import { Ear, Tail } from './catFur';
+import { ShoulderBloom } from './ShoulderBloom';
 import { useId } from 'react';
 import { PetDesk } from './PetDesk';
 
@@ -88,7 +90,13 @@ const wisps = [0, 1, 2].map((group) =>
 
 const upperLip = 'M147 119C150 122.5 155 122 160 118C165 122 170 122.5 173 119';
 
-export function DoudouPet({ body }: { body: React.Ref<SVGPathElement> }) {
+export function DoudouPet({
+  shoulder,
+  body,
+}: {
+  shoulder?: boolean;
+  body: React.Ref<SVGPathElement>;
+}) {
   const id = useId().replace(/:/g, '');
   const paint = (n: string) => `url(#${id}${n})`;
   return (
@@ -181,18 +189,7 @@ export function DoudouPet({ body }: { body: React.Ref<SVGPathElement> }) {
             d="M95 78C84 65 79 35 82 15Q85 3 96 8Q117 16 133 42L112 65Z"
           />
           <path fill={paint('ear')} d="M94 64C86 46 84 20 89 15Q96 9 118 39L117 56Z" />
-          <path
-            d="M89 29Q99 40 104 51L102 37L113 47L109 34Q123 44 124 53L96 69L89 42L97 52Z"
-            fill="#faf9f5"
-            opacity=".77"
-          />
-          <path
-            d="M89 18Q102 24 111 41M89 34L99 51M94 29L107 49M89 46L102 59"
-            fill="none"
-            stroke="#fff9f0"
-            opacity=".78"
-            strokeWidth="1.2"
-          />
+          <Ear v={8} />
         </g>
         <g id={id + 'cheek'}>
           <path
@@ -243,8 +240,16 @@ export function DoudouPet({ body }: { body: React.Ref<SVGPathElement> }) {
       <ellipse cx="160" cy="278" rx="145" ry="10" fill="#192b37" opacity=".18" />
       <g data-part="tailTurn">
         <g data-part="tail" fill="none">
-          <use href={'#' + id + 'tailLine'} stroke="#82899a" strokeWidth="27" />
-          <use href={'#' + id + 'tailLine'} stroke={paint('tail')} strokeWidth="24" />
+          <use href={'#' + id + 'tailLine'} stroke="#8893a6" strokeWidth="27.4" />
+          <use href={'#' + id + 'tailLine'} stroke={paint('tail')} strokeWidth="25" />
+          <use
+            href={'#' + id + 'tailLine'}
+            stroke="#f8fbff"
+            strokeWidth="8"
+            transform="translate(-2 -3)"
+            opacity=".12"
+          />
+          <Tail v={8} />
         </g>
       </g>
       <ellipse data-part="jumpShadow" cx="160" cy="222" rx="67" ry="5" fill="#302938" opacity="0" />
@@ -298,6 +303,7 @@ export function DoudouPet({ body }: { body: React.Ref<SVGPathElement> }) {
       <g data-part="loaf" visibility="hidden" pointerEvents="none">
         <path data-part="chestTuft" fill={paint('floof')} />
         <path data-part="chestRim" fill="none" stroke="#c6c9cc" />
+        {shoulder && <ShoulderBloom color="#fffefa" />}
       </g>
       <g data-part="headPose">
         <g data-part="lookUp">

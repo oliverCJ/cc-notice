@@ -1,11 +1,13 @@
+import { Ear, Tail, Brisket, Iris, FaceLight, Muzzle, StudioDefs, coats } from './catFur';
+import { ShoulderBloom } from './ShoulderBloom';
 import { useId } from 'react';
 import { PetDesk } from './PetDesk';
 import type { GingerCoat } from './petCoat';
 
 const stroke = '#874f32',
-  dark = '#a84e1e';
+  dark = '#884025';
 const face =
-  'M76 90C75 53 104 24 147 25L144 22Q156 21 164 25L162 22Q207 23 228 55Q242 73 240 99L244 95Q243 109 236 116L239 115C228 134 198 146 174 149Q152 154 127 146Q92 139 78 116L81 117Q73 108 72 95L77 99Z';
+  'M76 90C75 53 104 24 147 25L144 22Q156 21 164 25L162 22Q207 23 228 55Q242 73 240 99L245 91Q245 104 239 110L244 107Q241 116 232 123L236 122C224 137 199 146 174 149Q152 154 127 146Q97 139 83 122L87 123Q77 116 73 107L78 110Q72 101 73 90L77 99Z';
 const torso =
   'M112 103C106 125 88 136 78 160L77 155C63 177 61 207 82 218Q103 230 155 227Q217 233 238 217C257 203 252 167 238 152L239 158C227 138 205 122 201 102Z';
 const ear = 'M85 79C77 59 72 7 82 3C89 0 122 24 135 45Z';
@@ -14,7 +16,7 @@ const lip = 'M147 124C150 127 156 127 160 123C165 127 170 127 173 124';
 const sides = [-1, 1] as const;
 const mirror = (side: number) => (side < 0 ? undefined : 'translate(320 0) scale(-1 1)');
 const colors = {
-  fur: ['#ffe0a0', '#fbc16e', '#ed9847', '#c4672a'],
+  fur: ['#ffdfa7', '#f6bc73', '#d98443', '#974623'],
   ivory: ['#fffefa', '#fffaf0', '#f9ecdb', '#e1c7aa'],
   chest: ['#ffe9bf', '#ffdc94', '#efae5d', '#d78134'],
   pink: ['#ffe9cc', '#f5ba9a', '#dc8a74', '#b25842'],
@@ -22,23 +24,24 @@ const colors = {
   glass: ['#514638', '#271f1b', '#170f0d', '#100c0a'],
   rose: ['#ffc5ab', '#ef977e', '#d66d56'],
 };
-const wisps = [0, 1].map((group) =>
-  Array.from({ length: 46 }, (_, i) => {
-    if (Number(i % 3 !== 0) !== group) return '';
-    const x = 112 + ((i * 37) % 96);
-    return `M${x} ${27 + ((i * 11) % 23)}l${(160 - x) * 0.07} ${4 + (i % 5)}`;
-  }).join('')
-);
-
 // 两种花色共用一套轮廓和关节，换色不替换已被动画时钟缓存的节点。
-export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coat: GingerCoat }) {
+export function GingerPet({
+  shoulder,
+  body,
+  coat,
+}: {
+  shoulder?: boolean;
+  body: React.Ref<SVGPathElement>;
+  coat: GingerCoat;
+}) {
   const id = useId().replace(/:/g, '');
   const paint = (name: string) => `url(#${id}${name})`;
   const white = coat === 'orangeWhite',
-    pale = white ? '#fff9e9' : '#ffe1ad';
+    pale = white ? '#fff9e9' : '#ffdda6';
   return (
     <g stroke="none" strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round">
       <defs>
+        <StudioDefs id={id} c={{ ...coats[0], iris: white ? '#d59c46' : '#d0a857' }} />
         {Object.entries(colors).map(([name, stops]) => (
           <radialGradient
             key={name}
@@ -74,11 +77,11 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
             y2="64"
           >
             <stop stopColor="#eca050" />
-            <stop offset=".4" stopColor="#ffc373" />
-            <stop offset=".43" stopColor="#de8a42" />
+            <stop offset=".4" stopColor="#f0b775" />
+            <stop offset=".43" stopColor="#c4773b" />
             <stop offset=".49" stopColor="#ec9c49" />
-            <stop offset=".57" stopColor="#ffc272" />
-            <stop offset=".59" stopColor="#e59147" />
+            <stop offset=".57" stopColor="#edb366" />
+            <stop offset=".59" stopColor="#cf7c41" />
             <stop offset=".65" stopColor="#efa453" />
             <stop offset=".68" stopColor="#ffc87a" />
             <stop offset=".71" stopColor={white ? '#fff9ea' : '#ffcf86'} />
@@ -109,19 +112,19 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
       <g data-part="tailTurn">
         <g data-part="tail">
           <use href={'#' + id + 'tail'} stroke={stroke} strokeWidth="32" />
-          <use href={'#' + id + 'tail'} stroke="#eb9a4a" strokeWidth="29" />
+          <use href={'#' + id + 'tail'} stroke="#e99f55" strokeWidth="29" />
           <use
             href={'#' + id + 'tail'}
-            stroke="#bf5822"
+            stroke="#ab5329"
             strokeWidth="29"
-            strokeDasharray="11 17 10 15 13 16 12 17 10 15 10 15 9 90"
+            strokeDasharray="12 16 12 13 11 13 14 19 8 12 7 14 11 79"
             strokeLinecap="butt"
           />
           <use
             href={'#' + id + 'tail'}
             stroke="#ffe5a1"
-            strokeWidth="9"
-            opacity=".22"
+            strokeWidth="6"
+            opacity=".09"
             transform="translate(-5 -5)"
           />
           <path
@@ -131,6 +134,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
             strokeWidth="29"
             fill="none"
           />
+          <Tail v={white ? 6 : 7} />
         </g>
       </g>
       <ellipse data-part="jumpShadow" cx="160" cy="222" rx="67" ry="5" fill="#56372e" opacity="0" />
@@ -189,6 +193,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
               fill={white ? '#ecd4ba' : '#bb632b'}
               opacity=".32"
             />
+            <Brisket id={id} v={white ? 6 : 7} />
           </g>
         </g>
       </g>
@@ -205,6 +210,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
       <g data-part="loaf" visibility="hidden" pointerEvents="none">
         <path data-part="chestTuft" fill={paint('bib')} />
         <path data-part="chestRim" stroke={white ? '#d4b091' : '#c07b39'} fill="none" />
+        {shoulder && <ShoulderBloom color={white ? '#fff9e9' : '#ffdda6'} />}
       </g>
       <g data-part="headPose">
         <g data-part="head">
@@ -213,18 +219,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
               <g data-part={side < 0 ? 'earL' : 'earR'}>
                 <path fill={paint('fur')} stroke={stroke} strokeWidth="1.65" d={ear} />
                 <path d="M89 65Q76 13 86 11Q101 17 123 45Z" fill={paint('pink')} />
-                <path
-                  d="M85 26L95 38L93 31L101 42L102 37L117 49L90 65Z"
-                  fill="#fee3bc"
-                  opacity=".7"
-                />
-                <path
-                  d="M83 19Q95 28 102 39M85 31Q93 41 95 51M84 38L92 54M87 18L99 26"
-                  fill="none"
-                  stroke="#fff6de"
-                  strokeWidth="1"
-                  opacity=".85"
-                />
+                <Ear v={white ? 6 : 7} side={side === 1 ? 1 : 0} />
               </g>
             </g>
           ))}
@@ -274,16 +269,20 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
                 fill="#fffdf4"
                 opacity={white ? 0.65 : 0.44}
               />
-              {wisps.map((d, i) => (
-                <path
-                  key={i}
-                  d={d}
-                  fill="none"
-                  stroke={i ? '#fff0b7' : '#aa5625'}
-                  strokeWidth=".78"
-                  opacity=".44"
-                />
-              ))}
+              <path
+                d="M113 35Q132 33 139 56L132 47L132 52Q125 42 113 35M146 37Q154 42 159 54L164 39L165 47L173 36Q168 53 161 60L160 56L157 62L152 50L150 55Z M193 34Q187 38 181 54L186 49L185 55Q192 43 206 39L196 39L204 34Z"
+                fill="#8b4525"
+                opacity=".59"
+              />
+              <path
+                d="M80 96Q98 86 112 90L104 93L110 93L86 101 M83 117Q99 107 120 106L100 114L106 114L93 119M209 101Q226 96 239 87L236 96L228 97L232 99Z"
+                fill="#ad5527"
+                opacity=".66"
+              />
+            </g>
+            <ellipse cx="160" cy="88" rx="98" ry="84" fill={paint('form')} />
+            <g data-part="markings">
+              <FaceLight id={id} v={white ? 6 : 7} />
             </g>
           </g>
           <path d={face} fill="none" stroke={stroke} strokeWidth="1.35" />
@@ -292,14 +291,14 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
               <g key={side} transform={`translate(${160 + 33 * side} 85)`}>
                 <g data-part={side < 0 ? 'eyeL' : 'eyeR'}>
                   <g data-part="openEye" clipPath={paint('lids')}>
-                    <g transform={`scale(${-side} 1)`}>
+                    <g transform={`scale(${-side * 1.05} 1.04)`}>
                       <path
                         d="M-20 -7Q-19 -6 -16 -9C-5 -19 13 -18 16 -4Q17 3 16 8L14 8Q10 16 0 15Q-15 15 -18 -3Z"
                         fill="#573420"
                       />
                       <g clipPath={paint('orb')}>
-                        <circle r="20" fill={paint('amber')} />
-                        <g transform={`scale(${-side} 1)`}>
+                        <Iris id={id} />
+                        <g transform={`scale(${-side * 1.05} 1.04)`}>
                           <g
                             data-part="pupil"
                             data-testid={
@@ -308,11 +307,19 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
                                 : 'desktop-pet-canvas-eye-right'
                             }
                           >
-                            <ellipse rx="11.5" ry="12.8" fill={paint('glass')} />
+                            <ellipse rx="9.6" ry="13.5" fill={paint('glass')} />
                             <ellipse cx="-5" cy="-6" rx="3.1" ry="2.6" fill="#fff" />
                             <circle cx="5" cy="5" r="1.35" fill="#fff5d6" />
                           </g>
                         </g>
+                        <rect
+                          x="-19"
+                          y="-15"
+                          width="38"
+                          height="29"
+                          fill={paint('lash')}
+                          opacity=".57"
+                        />
                       </g>
                       <path d="M-8 11Q0 15 9 11" stroke="#ffe4aa" strokeWidth="1.15" fill="none" />
                     </g>
@@ -336,6 +343,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
               </g>
             ))}
             <g data-part="muzzle">
+              <Muzzle id={id} />
               <g transform="translate(0 2)">
                 <g clipPath={paint('lip')}>
                   <g data-part="tongue" opacity="0">
@@ -376,7 +384,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
                 </g>
                 <path
                   d="M151 111Q151 108 160 109Q169 108 169 111C168 115 163 115 160 119C157 115 152 115 151 111Z"
-                  fill={paint('rose')}
+                  fill={paint('noseShade')}
                   stroke="#924e37"
                   strokeWidth="1.15"
                 />
@@ -387,7 +395,7 @@ export function GingerPet({ body, coat }: { body: React.Ref<SVGPathElement>; coa
                 <path d="M155 110L160 110" stroke="#fff1de" />
                 {sides.map((side) => (
                   <g key={side} transform={mirror(side)}>
-                    <g fill="#b8804b" opacity=".75">
+                    <g fill="#b8804b" opacity=".26">
                       <circle cx="135" cy="111" r="1" />
                       <circle cx="140" cy="114" r="1" />
                       <circle cx="133" cy="117" r="1.05" />
