@@ -1,3 +1,5 @@
+import { Switch } from '@/components/ui/switch';
+import { setPetTouch, usePetTouch } from './usePetTouch';
 import { PetRange } from './PetControls';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -11,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   Timer,
+  Heart,
   ZoomIn,
 } from 'lucide-react';
 import { useI18n } from '@/i18n';
@@ -20,6 +23,7 @@ import type { PetCoat } from './petCoat';
 import type { Character } from './characters';
 import {
   life,
+  touchDemos,
   inputs,
   scenes,
   previewIntent,
@@ -57,6 +61,10 @@ export function useStudio(character: Character) {
     [reduce, still] = useState(false),
     [zoom, scale] = useState(100),
     [paused, pause] = useState(false);
+  const touchEnabled = usePetTouch();
+  useEffect(() => {
+    if (!touchEnabled && touchDemos.some((id) => id === cue.name)) play('idle');
+  }, [touchEnabled, cue]);
   const session = useMemo(() => previewSession(cue), [cue, character]);
   const replay = () => play(cue.name, cue.reaction, cue.intent);
   useEffect(() => {
@@ -76,6 +84,7 @@ export function useStudio(character: Character) {
     );
   return {
     cue,
+    touchEnabled,
     play,
     send,
     session,
@@ -125,14 +134,9 @@ export function PetStudioStage({
           style={{ containerType: 'size' }}
           onPointerMove={(e) => {
             if (!live || cue.name === 'try') return;
-            const b = e.currentTarget.getBoundingClientRect();
-            if (b.width && b.height)
-              session.pointer(
-                (2 * (e.clientX - b.left)) / b.width - 1,
-                (2 * (e.clientY - b.top)) / b.height - 1
-              );
+            session.hover(e.currentTarget, e.clientX, e.clientY);
           }}
-          onPointerLeave={() => live && session.input({ type: 'pointer-reset' })}
+          onPointerLeave={() => live && session.leave()}
         >
           <div className="absolute inset-x-3 top-2 z-10 flex items-center justify-between">
             <span className="rounded-full bg-white/85 px-3 py-1 text-xs font-semibold text-stone-700">
@@ -172,7 +176,7 @@ export function PetStudioStage({
               else s.play(touch.action, touch);
             }}
           >
-            <div className="pointer-events-none size-full">
+            <div className="size-full">
               <StudioRenderer key={cue.id + ':' + s.character} studio={s} coat={coat} bar={bar} />
             </div>
           </div>
@@ -226,7 +230,9 @@ export function PetStudioStage({
           </div>
           <div className="flex items-center justify-between gap-3 text-muted-foreground">
             {live ? (
-              <span className="truncate">{t('pet.studio.move')}</span>
+              <span className="truncate">
+                {t(s.touchEnabled ? 'pet.studio.petHint' : 'pet.studio.move')}
+              </span>
             ) : (
               <progress className="h-1 min-w-0 flex-1 accent-teal-700" ref={bar} max={1} />
             )}
@@ -279,7 +285,9 @@ function StudioRenderer({
   useEffect(() => {
     session.step = setStep;
     session.progress = (v) => {
-      if (bar.current) bar.current.value = v;
+      // 进度条不需要像姿态一样逐帧写入，避免驱动 WebKit 持续刷新表单控件。
+      if (bar.current && (v < bar.current.value || v - bar.current.value >= 0.012 || v === 1))
+        bar.current.value = v;
     };
   }, [session, bar]);
   const runtime = useMemo(() => previewRuntime(cue, step, t), [cue, step, t]);
@@ -292,6 +300,45 @@ function StudioRenderer({
       reaction={cue.reaction}
       coat={coat}
     />
+  );
+}
+export function TouchControls({ studio: s }: { studio: Studio }) {
+  const t = useI18n();
+  const [warning, warn] = useState(false);
+  return (
+    <section className="mb-4 space-y-2 rounded-2xl border bg-muted/30 p-3">
+      <div className="flex items-center gap-2">
+        <Heart size={16} className="text-teal-700 dark:text-teal-300" />
+        <label htmlFor="pet-touch" className="flex-1 cursor-pointer text-sm font-semibold">
+          {t('pet.studio.touch')}
+        </label>
+        <Switch
+          id="pet-touch"
+          checked={s.touchEnabled}
+          onCheckedChange={(v) => warn(!setPetTouch(v))}
+        />
+      </div>
+      <p className="text-xs leading-relaxed text-muted-foreground">{t('pet.studio.touchHint')}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {touchDemos.map((name) => (
+          <button
+            type="button"
+            key={name}
+            disabled={!s.touchEnabled}
+            aria-pressed={s.cue.name === name}
+            className={chip + ' text-xs disabled:cursor-not-allowed disabled:opacity-50'}
+            onClick={() => s.play(name)}
+          >
+            {t('pet.studio.' + name)}
+          </button>
+        ))}
+      </div>
+      {warning && (
+        <p role="alert" className="text-xs text-destructive">
+          {t('pet.saveFailed')}
+        </p>
+      )}
+    </section>
   );
 }
 export function StudioActions({ studio: s }: { studio: Studio }) {

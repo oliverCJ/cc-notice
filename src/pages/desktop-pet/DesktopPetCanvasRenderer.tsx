@@ -1,3 +1,6 @@
+import { usePetTouch } from './usePetTouch';
+import { Touch, isTouchPet } from './petTouch';
+import { geometry } from './petTouchGeometry';
 import { isCalico } from '@/domain/calicoPattern';
 import { tailCoat } from './catTail';
 import { PetMessage, type MessageFrame } from './PetMessage';
@@ -116,6 +119,17 @@ export function DesktopPetCanvasRenderer({
   const wake = useRef<() => void>(() => {});
   const hidden = !preview && runtime.visibility !== 'visible';
   const [character] = useCharacter();
+  const enabled = usePetTouch();
+  const allowTouch = useRef(enabled);
+  const touchInput = useRef<{
+    move: (x: number, y: number, normalized?: boolean) => void;
+    leave: () => void;
+    cancel: () => void;
+  } | null>(null);
+  useLayoutEffect(() => {
+    allowTouch.current = enabled;
+    if (!enabled) touchInput.current?.cancel();
+  }, [enabled]);
   const calicoCoat = isCalico(requestedCoat) ? requestedCoat : 'native';
   const ginger = character === 'ginger';
   const gingerCoat = isGingerCoat(requestedCoat) ? requestedCoat : 'orangeWhite';
@@ -201,6 +215,15 @@ export function DesktopPetCanvasRenderer({
     let unlisten: (() => void) | null = null;
     const consume = (event: { payload: DesktopPetInputEvent }) => {
       if (disposed) return;
+      if (event.payload.type === 'local-hover') {
+        const { x, y } = event.payload;
+        if (!preview && x >= 0 && x < 1 && y >= 0 && y < 1) touchInput.current?.move(x, y, true);
+        return;
+      }
+      if (event.payload.type === 'local-leave') {
+        if (!preview) touchInput.current?.leave();
+        return;
+      }
       wake.current();
       if (event.payload.type === 'scroll') {
         const { x, y, continuous } = event.payload;
@@ -303,6 +326,7 @@ export function DesktopPetCanvasRenderer({
     // 环纹与毛流沿同一条尾线；整尾旋转、眨眼和换色无需重新采样。
     const tailLayers = group.querySelector('[data-fur=tail]');
     let lastTail = '';
+    let lastFurShape: number[] = [];
     const attr = (name: string, key: string, value: string) =>
       parts.get(name)?.forEach((el) => {
         if (
@@ -312,13 +336,28 @@ export function DesktopPetCanvasRenderer({
           (name === 'tailSpine' || name === 'gingerTail' || name === 'silverTail')
         ) {
           lastTail = value;
-          tailCoat(value, Number(tailLayers.getAttribute('data-variant'))).forEach((d, i) =>
-            parts.get('nap' + i)?.[0]?.setAttribute('d', d)
-          );
+          // 尾线连续运动；按上次实际绘制的控制点比较，避免四舍五入在边界来回重算细毛。
+          const shape = value.match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)?.map(Number) ?? [];
+          if (
+            shape.length !== lastFurShape.length ||
+            shape.some((v, i) => Math.abs(v - lastFurShape[i]) >= 0.4)
+          ) {
+            lastFurShape = shape;
+            tailCoat(value, Number(tailLayers.getAttribute('data-variant'))).forEach((d, i) => {
+              const layer = parts.get('nap' + i)?.[0];
+              if (layer && layer.getAttribute('d') !== d) layer.setAttribute('d', d);
+            });
+          }
         }
         if (el.getAttribute(key) !== value) el.setAttribute(key, value);
       });
     const fx = effects(attr);
+    const touch = new Touch(isTouchPet(character) ? character : 'panda');
+    touch.reduced = still;
+    const interactive = (!preview || studio?.allowTouch === true) && isTouchPet(character);
+    const head = parts.get('head')?.[0] as SVGGraphicsElement | undefined;
+    const sample = interactive && head ? geometry(head, touch) : null;
+    let touchedEyes = false;
     const move = (name: string, value: string) => attr(name, 'transform', value);
     const show = (name: string, visible: boolean) => attr(name, 'opacity', visible ? '1' : '0');
     const round = (v: number) => Math.round(v * 100) / 100;
@@ -447,9 +486,53 @@ export function DesktopPetCanvasRenderer({
       window.clearTimeout(wait);
       wait = undefined;
     };
+    // 只保留最新点。WKWebView 在后台不一定发 pointermove；原生局部点与 DOM 共用这一帧。
+    let pending: { x: number; y: number; normalized: boolean } | null = null;
+    const cancelTouch = () => {
+      drag.current = null;
+      pending = null;
+      touch.interrupt();
+      request();
+    };
+    if (sample) {
+      touchInput.current = {
+        move: (x, y, normalized = false) => {
+          if (
+            studio?.paused ||
+            suspended ||
+            !allowTouch.current ||
+            studio?.sampleTouch ||
+            drag.current
+          )
+            return;
+          pending = { x, y, normalized };
+          request();
+        },
+        leave: () => {
+          pending = null;
+          touch.leave();
+        },
+        cancel: cancelTouch,
+      };
+      window.addEventListener('blur', cancelTouch);
+    }
+    function flushTouch(now: number) {
+      const point = pending;
+      pending = null;
+      if (!point || !sample || !allowTouch.current) return;
+      if (!point.normalized) {
+        sample(point.x, point.y, now);
+        return;
+      }
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (rect && rect.width > 0 && rect.height > 0)
+        sample(rect.left + point.x * rect.width, rect.top + point.y * rect.height, now);
+    }
     const visibility = () => {
       suspended = document.hidden;
       if (suspended) {
+        pending = null;
+        touch.interrupt();
         pause();
         resetCatMotion();
       } else request();
@@ -472,6 +555,8 @@ export function DesktopPetCanvasRenderer({
         if (!studio.advance(ms)) return;
         now = studio.now;
       }
+      // 在 SVG 写入前集中读布局，避免一帧内来回强制布局。
+      flushTouch(now);
       const dt = Math.max(0, Math.min(now - previous, 60));
       previous = now;
       const from = transitionAt.current;
@@ -579,15 +664,31 @@ export function DesktopPetCanvasRenderer({
         typing ||
         happy;
       if (engaged) lastAwake = now;
-      lastAwake = Math.max(lastAwake, lastPointer.current);
+      // 视线输入只给方向，不当作抚摸；熟睡时局部轻抚不强制起身。
+      if (allowTouch.current && interactive) studio?.sampleTouch?.(touch, now);
+      const localHover = touch.active;
+      const sleepingTouch =
+        localHover && now - lastAwake >= 30000 && !engaged && !clicked && !scrolling;
+      if (!sleepingTouch) lastAwake = Math.max(lastAwake, lastPointer.current);
+      if (localHover && !sleepingTouch && touch.zone) lastAwake = now;
+      if (localHover && !typing && !clicked && !scrolling) {
+        mouse = false;
+        look = null;
+      }
       const quiet = now - lastAwake;
       let sleep = quiet >= 30000 && (!preview || !!studio);
       let life = catMotion?.step({
         now,
         quiet,
         sleep,
-        pointer: !!target && pointerAge < 800,
-        blocked: (preview && !studio) || engaged || clicked || scrolling || closing,
+        pointer: !localHover && !!target && pointerAge < 800,
+        blocked:
+          (preview && !studio) ||
+          engaged ||
+          clicked ||
+          scrolling ||
+          closing ||
+          (localHover && !sleep),
         still,
       });
       // 无猫科动作的模型以自身实际俯身量提供同样的姿态输入。
@@ -879,6 +980,25 @@ export function DesktopPetCanvasRenderer({
         rootRef.current.dataset.keyboardActive = String(typing);
       }
       // 动作自身的节拍和表情选择独立，用户仍可覆盖默认情绪。
+      if (interactive) {
+        touch.step(
+          now,
+          dt,
+          sleep,
+          managed || engaged || clicked || scrolling || closing || waking || grooming,
+          managed || urgent || activeNotice.current
+        );
+        if (!sleep && touch.active) {
+          if (touch.wary > 0.34 || (touch.watchingPaw && touch.level > 0.45))
+            face = ginger || dengpao ? 'auto' : 'curious';
+          else if (
+            touch.startled ||
+            (touch.eyeRelax < 0.3 && touch.warmth > 0.66 && !touch.tailGuard)
+          )
+            face = 'curious';
+          else if (touch.purr) face = 'love';
+        }
+      }
       const upbeat = pose === 'cheer';
       const calling = pose === 'call';
       const sad = pose === 'sulk';
@@ -1026,6 +1146,7 @@ export function DesktopPetCanvasRenderer({
       const swing = still ? 0 : Math.sin(t / 145);
       const bodyLook = shoulderX * (1 - down) * (compact ? 1 : 0.45);
       const bendX =
+        touch.flank +
         (catPose?.shift ?? 0) -
         (catMotion ? 5 : 10) * reach -
         6 * patAmount -
@@ -1035,6 +1156,7 @@ export function DesktopPetCanvasRenderer({
       const bendY =
         (catPose?.bodyY ?? 0) + nod * 3 + down * 5 + shoulderY * 2 + patAmount * 3 - emphasis * 6;
       const bodyAngle =
+        touch.flank * 0.2 +
         (catMotion ? -2.5 : -7) * reach -
         5 * patAmount +
         waveAmount * swing * 3 +
@@ -1043,8 +1165,10 @@ export function DesktopPetCanvasRenderer({
         bodyLook * 4 +
         chestTurn;
       const squat = catPose?.squat ?? 0;
-      const scaleX = 1 + 0.12 * down + nod * 0.025 + 0.065 * squat;
+      const scaleX = 1 + touch.belly * 0.046 + 0.12 * down + nod * 0.025 + 0.065 * squat;
       const scaleY =
+        touch.chest * 0.062 -
+        touch.belly * 0.036 +
         1 -
         chestDip / 106 -
         0.135 * squat -
@@ -1094,10 +1218,31 @@ export function DesktopPetCanvasRenderer({
           ) + ` rotate(${round(tilt)} 150 174)`
         );
       }
+      // 与正式肩颈同一坐标系叠加，下一帧总从基础姿态开始，不累加变换。
+      if (head && touch.active) {
+        const buzz = touch.purr && !still ? Math.sin(now / 47) * 0.38 : 0;
+        move(
+          'head',
+          xy(touch.side + buzz, touch.lift) +
+            ' rotate(' +
+            round(touch.angle) +
+            ' 157 ' +
+            (cat ? 130 : 163) +
+            ') ' +
+            (head.getAttribute('transform') ?? '')
+        );
+      }
+      attr('purr', 'opacity', String(round(touch.purrOpacity)));
+      if (touch.purrOpacity > 0 && head)
+        move(
+          'purr',
+          (head.getAttribute('transform') ?? '') +
+            xy(cat ? 160 : 150, (cat ? 95 : 122) + (still ? 0 : Math.sin(now / 65) * 1.4))
+        );
       // 围绕眼线投影。口鼻在最前，花纹贴着头骨，耳根在眼线后面。
       const cx = compact ? 155 : 150,
         cy = compact ? (dog ? 86 : 88) : 136;
-      const yaw = dengpao ? neckX * 0.84 : neckX,
+      const yaw = Math.max(-1, Math.min(1, touch.glance * 0.78 + (dengpao ? neckX * 0.84 : neckX))),
         pitch = neckY;
       const squash = 1 - 0.085 * yaw * yaw;
       const plane =
@@ -1117,7 +1262,10 @@ export function DesktopPetCanvasRenderer({
             ` scale(${width.toFixed(3)} ${(1 - 0.04 * far).toFixed(3)})`
         );
       }
-      move('pupil', xy(gaze.x * (dengpao ? 3.8 : 5.6), gaze.y * (dengpao ? 2.8 : 5)));
+      move(
+        'pupil',
+        xy((gaze.x + touch.glance * 0.87) * (dengpao ? 3.8 : 5.6), gaze.y * (dengpao ? 2.8 : 5))
+      );
       const flick = still ? 0 : Math.pow(Math.max(0, Math.sin(t / 630)), 16) * 10;
       const earX = compact ? 100 : 80,
         earY = compact ? 67 : 110;
@@ -1127,6 +1275,7 @@ export function DesktopPetCanvasRenderer({
         const angle =
           (catPose?.ears ?? 0) +
           cue.ear +
+          touch.ear(side) +
           (side < 0 ? 1 : 0.62) * flick +
           depth * 4 +
           pitch * 3 +
@@ -1139,7 +1288,12 @@ export function DesktopPetCanvasRenderer({
         );
       }
       if (doudou && catPose) {
-        paintDoudou(attr, lookUp, attention, still ? 0 : catPose.tail + Math.sin(tailPhase) * 2);
+        paintDoudou(
+          attr,
+          lookUp,
+          attention,
+          still ? 0 : catPose.tail + Math.sin(tailPhase) * 2 + touch.tailSwing * 2
+        );
       } else {
         const rotation = still
           ? 0
@@ -1150,7 +1304,10 @@ export function DesktopPetCanvasRenderer({
               : Math.sin(tailPhase) * (dog ? 9 : 5);
         // 年糕尾尖更靠右，给 16 单位的描边半径留出余量。
         const angle = ginger ? rotation * 0.84 : rotation - rest * 5;
-        move('tail', `rotate(${round(angle)} 214 220)`);
+        move(
+          'tail',
+          `rotate(${round(angle + touch.tailSwing + (character === 'panda' && !still && !sleep ? touch.level * 7 * Math.sin(now / 165) : 0))} 214 220)`
+        );
       }
       const blink = !still && !dengpao && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
       if (ginger && gesture) {
@@ -1225,8 +1382,20 @@ export function DesktopPetCanvasRenderer({
         closed = eyeOpening < 0.045;
         if (dengpao) move('slowLid', '');
       } else eyeOpening = closed ? 0 : 1;
-      if (managed) {
-        if (receiving && catMotion) {
+      const touchEyes =
+        touch.active && !sleep && (touch.sensitive || touch.level > 0.04 || touch.startled);
+      if (touchEyes) {
+        eyeOpening = 1 - touch.eyeRelax;
+        closed = eyeOpening < 0.09;
+        if (dengpao) move('slowLid', '');
+      }
+      if (touchedEyes && !touchEyes && !receiving) {
+        if (catMotion) attr('lidOpening', 'd', 'M-28 -24H28V22H-28Z');
+        else move('openEye', '');
+      }
+      touchedEyes = touchEyes;
+      if (managed || touchEyes) {
+        if ((receiving || touchEyes) && catMotion) {
           const h = eyeOpening;
           const top = 3 - 27 * h,
             bottom = 4 + 18 * h;
@@ -1238,7 +1407,9 @@ export function DesktopPetCanvasRenderer({
         } else if (!catMotion)
           move(
             'openEye',
-            receiving && eyeOpening < 1 ? `scale(1 ${Math.max(0.045, eyeOpening)})` : ''
+            (receiving || touchEyes) && eyeOpening < 1
+              ? `scale(1 ${Math.max(0.045, eyeOpening)})`
+              : ''
           );
       }
 
@@ -1264,6 +1435,8 @@ export function DesktopPetCanvasRenderer({
         expression('wonder', face === 'curious' && !sleep);
       }
       expression('blush', face === 'love' && !sleep);
+      if (!sleep && touch.level > 0.01)
+        attr('blush', 'opacity', String(round(touch.eyeRelax * 0.96)));
       move('brow', xy(0, face === 'curious' ? -3 : 1));
       const mark = sleep
         ? 'z'
@@ -1513,8 +1686,15 @@ export function DesktopPetCanvasRenderer({
       show('pad', pad);
       if (gesture) show('padR', rightPad);
       if (!gesture) show('toesL', waveAmount <= 0.52);
-      limb('left', lx + motion[0].x, ly + motion[0].y);
-      limb('right', dx + motion[1].x, dy + motion[1].y);
+      if (touch.active) {
+        const [liftL, spreadL] = touch.wrist(true),
+          [liftR, spreadR] = touch.wrist(false);
+        limb('left', lx + motion[0].x - spreadL, ly + motion[0].y - liftL);
+        limb('right', dx + motion[1].x + spreadR, dy + motion[1].y - liftR);
+      } else {
+        limb('left', lx + motion[0].x, ly + motion[0].y);
+        limb('right', dx + motion[1].x, dy + motion[1].y);
+      }
       if (parts.has('loaf') && gesture) {
         const amount =
           smoothStep(Math.abs(pointing) / 0.34) * smoothStep((gesture.fold - 0.25) / 0.45);
@@ -1547,6 +1727,7 @@ export function DesktopPetCanvasRenderer({
         rootRef.current.dataset.behaviorLifecycle = lifecycle;
       // 繁忙动画跟随屏幕刷新，稳定后让出帧；输入可立即取消等待。
       const resting =
+        !touch.active &&
         !preview &&
         !managed &&
         !engaged &&
@@ -1569,6 +1750,8 @@ export function DesktopPetCanvasRenderer({
     request();
     return () => {
       document.removeEventListener('visibilitychange', visibility);
+      touchInput.current = null;
+      window.removeEventListener('blur', cancelTouch);
       if (studio) studio.wake = () => {};
       wake.current = () => {};
       pause();
@@ -1600,7 +1783,15 @@ export function DesktopPetCanvasRenderer({
       }
       style={{ containerType: 'inline-size' }}
       className="relative h-full w-full select-none overflow-hidden bg-transparent"
+      onPointerMove={(e) => {
+        if (e.buttons === 0 && e.pointerType !== 'touch')
+          touchInput.current?.move(e.clientX, e.clientY);
+      }}
+      onPointerDownCapture={() => touchInput.current?.cancel()}
+      onContextMenu={() => touchInput.current?.cancel()}
+      onPointerCancel={() => touchInput.current?.cancel()}
       onMouseLeave={() => {
+        touchInput.current?.leave();
         drag.current = null;
         onHitRegion?.('transparent');
       }}
@@ -1617,7 +1808,8 @@ export function DesktopPetCanvasRenderer({
           style={{ cursor: preview ? 'pointer' : 'grab' }}
           onMouseEnter={() => onHitRegion?.('model-body')}
           onMouseDown={(e) => {
-            if (e.button !== 0) return;
+            touchInput.current?.cancel();
+            if (studio || e.button !== 0) return;
             if (e.target === body.current && !preview) {
               onDragStart?.();
               return;
@@ -1637,6 +1829,7 @@ export function DesktopPetCanvasRenderer({
             }
           }}
           onMouseUp={(e) => {
+            if (studio) return;
             if (e.button === 0 && drag.current) {
               petting.current = resolvePetReaction(readInteraction(), model);
               affection.current = performance.now();

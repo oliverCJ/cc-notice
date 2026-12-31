@@ -10,7 +10,13 @@ import { PetPortrait } from './PetPortrait';
 import { DesktopPetInputPrivacyPanel } from './DesktopPetInputPrivacyPanel';
 import { coats } from './RedPanda';
 import { coatOptions, isGingerCoat, isDengpaoCoat, useCoat, type PetCoat } from './petCoat';
-import { useStudio, PetStudioStage, StudioActions, StudioMessages } from './PetStudioStage';
+import {
+  useStudio,
+  PetStudioStage,
+  StudioActions,
+  StudioMessages,
+  TouchControls,
+} from './PetStudioStage';
 
 function swatch(value: PetCoat) {
   if (isDengpaoCoat(value))
@@ -224,6 +230,7 @@ export function PetAppearance({
           )}
           {active === 'interact' && (
             <div className="space-y-1.5 rounded-xl bg-background/80 p-3 text-foreground">
+              <TouchControls studio={studio} />
               <StudioActions studio={studio} />
               <ReactionFields value={touch} change={change} />
               <button

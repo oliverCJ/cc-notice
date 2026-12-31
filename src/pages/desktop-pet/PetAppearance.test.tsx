@@ -195,3 +195,23 @@ test('外观中的颜色卡展示对应角色头像，不增加动画实例', ()
   }
   localStorage.clear();
 });
+
+test('抚摸默认开启，只保存开关并接收其他窗口修改', () => {
+  const key = 'cc-notice.pet.touch.enabled';
+  localStorage.removeItem(key);
+  const old = localStorage.getItem(interactionKey);
+  const v = render(<PetAppearance />);
+  fireEvent.click(screen.getByRole('tab', { name: '互动' }));
+  const sw = screen.getByRole('switch', { name: '抚摸互动' });
+  expect(sw).toBeChecked();
+  fireEvent.click(sw);
+  expect(sw).not.toBeChecked();
+  expect(localStorage.getItem(key)).toBe('false');
+  expect(screen.getByRole('button', { name: '持续抚摸' })).toBeDisabled();
+  expect(localStorage.getItem(interactionKey)).toBe(old);
+  localStorage.setItem(key, 'true');
+  fireEvent(window, new StorageEvent('storage', { key, newValue: 'true' }));
+  expect(sw).toBeChecked();
+  v.unmount();
+  localStorage.removeItem(key);
+});

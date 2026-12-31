@@ -112,7 +112,7 @@ export type DesktopPetControlSnapshot = {
 };
 
 export type DesktopPetStatusType =
-  'ready' | 'hit-test' | 'bounds-changed' | 'bounds-settled' | 'runtime-diagnostic' | 'interaction-state';
+  'ready' | 'local-hover' | 'hit-test' | 'bounds-changed' | 'bounds-settled' | 'runtime-diagnostic' | 'interaction-state';
 
 export function getDesktopPetControlSnapshot(): Promise<DesktopPetControlSnapshot> {
   return invoke<DesktopPetControlSnapshot>('desktop_pet_control_snapshot');

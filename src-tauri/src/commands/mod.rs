@@ -7,6 +7,8 @@ pub mod custom_faces;
 pub mod debug;
 pub mod desktop_notice;
 pub mod desktop_pet;
+#[cfg(target_os="macos")]
+mod desktop_pet_hover;
 pub mod desktop_pet_input;
 pub mod device;
 pub mod diagnostics;

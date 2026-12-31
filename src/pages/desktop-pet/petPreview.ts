@@ -1,3 +1,4 @@
+import { regions, type Touch } from './petTouch';
 import type { DesktopPetInputEvent } from '@/domain/desktopPetInput';
 import type { MascotIntent, MascotPhase } from '@/domain/mascotEvent';
 import type { PetReaction } from '@/domain/petReaction';
@@ -72,11 +73,43 @@ export function previewRuntime(cue: PetPreviewCue, step: number, t: Translator) 
     },
   };
 }
+export const touchDemos = [
+  'touchHead',
+  'touchBelly',
+  'touchPaw',
+  'touchTail',
+  'touchLong',
+] as const;
+// 用舞台的虚拟时间喂给同一个手势识别器，暂停、慢放和循环不依赖额外定时器。
+function touchPreview(name: (typeof touchDemos)[number], time: number, touch: Touch) {
+  if (name === 'touchHead' || name === 'touchLong') {
+    if (time > (name === 'touchHead' ? 2700 : 6800)) return;
+    const [cx, cy] = regions(touch.pet).forehead;
+    const x = cx + 29 * Math.sin(time / 140),
+      y = cy + 3 * Math.sin(time / 192);
+    touch.sample(x, y, x, y, time);
+    return;
+  }
+  if (time > 3000) return;
+  const zone = name === 'touchBelly' ? 'belly' : name === 'touchPaw' ? 'leftPaw' : 'tail';
+  touch.sample(
+    (zone === 'tail' ? 4 : 8) * Math.sin(time / 136),
+    9 * Math.cos(time / 136),
+    0,
+    0,
+    time,
+    zone
+  );
+}
 // 由正式绘制循环推进；本地输入只经过当前实例，不订阅 Tauri 或 document 键盘事件。
 export function previewSession(cue: PetPreviewCue) {
   const name = cue.name;
-  const total =
-    name === 'sequence'
+  const demo = touchDemos.find((id) => id === name);
+  const total = demo
+    ? demo === 'touchLong'
+      ? 10100
+      : 5700
+    : name === 'sequence'
       ? 6700
       : cue.intent
         ? (cue.intent.durationMs ?? 3000) + 400
@@ -87,10 +120,14 @@ export function previewSession(cue: PetPreviewCue) {
             : name === 'sleep'
               ? 5600
               : 4100;
+  // 指针频率可能远高于屏幕刷新率，统一在当前帧写入 SVG 前读取一次容器。
+  let pointer: { box: HTMLElement; x: number; y: number } | undefined;
   let last = -1,
     zone = 0;
   return {
     offset: offset[name] ?? 0,
+    allowTouch: name === 'idle' || name === 'sleep' || !!demo,
+    sampleTouch: demo ? (g: Touch, time: number) => touchPreview(demo, time, g) : undefined,
     groomTiming: name === 'groom' ? () => 0 : undefined,
     now: 0,
     elapsed: 0,
@@ -105,6 +142,13 @@ export function previewSession(cue: PetPreviewCue) {
     tap() {
       if (!this.paused)
         this.input({ type: 'keyboard-regions', held: 0, tapped: zone++ % 2 ? 1 : 8 });
+    },
+    hover(box: HTMLElement, x: number, y: number) {
+      if (!this.paused) pointer = { box, x, y };
+    },
+    leave() {
+      pointer = undefined;
+      this.input({ type: 'pointer-reset' });
     },
     pointer(x: number, y: number) {
       if (!this.paused)
@@ -124,6 +168,13 @@ export function previewSession(cue: PetPreviewCue) {
       if (at >= total) {
         this.finished();
         return false;
+      }
+      if (pointer) {
+        const { box, x, y } = pointer;
+        pointer = undefined;
+        const b = box.getBoundingClientRect();
+        if (b.width && b.height)
+          this.pointer((2 * (x - b.left)) / b.width - 1, (2 * (y - b.top)) / b.height - 1);
       }
       if (Number.isFinite(total)) this.progress(at / total);
       if (name === 'sequence') {

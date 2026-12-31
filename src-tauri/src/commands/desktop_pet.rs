@@ -677,6 +677,16 @@ pub fn report_desktop_pet_status(
                 .map_err(|error| error.to_string())?
                 .update_hit_region(DESKTOP_PET_SURFACE_ID, region)?;
         }
+        "local-hover" =>
+        {
+            #[cfg(target_os = "macos")]
+            if let Some(window) = app.get_webview_window(DESKTOP_PET_WINDOW_LABEL) {
+                super::desktop_pet_hover::configure(
+                    window,
+                    request.payload.as_bool() == Some(true),
+                )?;
+            }
+        }
         "bounds-settled" => {
             fit_open_pet(&app, &state, None)?;
         }

@@ -8,7 +8,8 @@ import { useEffect, useState } from 'react';
 import { EyeOff, RotateCcw, Settings, X } from 'lucide-react';
 
 import type { InstalledMascotPackage } from '@/api/mascotPluginApi';
-import type { MascotPluginHostStatus } from '@/api/desktopPetApi';
+import { usePetTouch } from './usePetTouch';
+import { reportDesktopPetStatus, type MascotPluginHostStatus } from '@/api/desktopPetApi';
 import type { DesktopPetRuntimeState } from '@/domain/desktopPet';
 import { DesktopPetCanvasRenderer } from './DesktopPetCanvasRenderer';
 import { CoatPicker } from './PetAppearance';
@@ -45,6 +46,18 @@ export function DesktopPetWindow({
   const [coat, select, library] = useCoat(character);
   const colors = coatOptions(character);
   const builtin = rendererMode === 'canvas-procedural';
+  const touchEnabled = usePetTouch();
+  // 只在真实、可见的内置窗口启用局部跟踪；舞台和插件不向原生层订阅。
+  const hover = builtin && touchEnabled && runtime.visibility === 'visible' && !panelOpen;
+  useEffect(() => {
+    if (!isTauri() || !hover) return;
+    const update = (value: boolean) =>
+      void reportDesktopPetStatus('local-hover', value).catch((error) =>
+        console.warn('failed to configure local pet hover', error)
+      );
+    update(true);
+    return () => update(false);
+  }, [hover]);
   async function popup() {
     const menu = await Menu.new({
       items: [

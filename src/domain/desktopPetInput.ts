@@ -12,6 +12,8 @@ export type DesktopPetInputSettings = {
 };
 
 export type DesktopPetInputEvent =
+  | { type: 'local-hover'; x: number; y: number }
+  | { type: 'local-leave' }
   | { type: 'pointer-reset' }
   | { type: 'scroll'; x: number; y: number; continuous: boolean }
   | { type: 'keyboard-regions'; held: number; tapped: number }

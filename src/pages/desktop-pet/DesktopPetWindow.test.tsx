@@ -166,6 +166,8 @@ test('built-in companion menu fits a compact window and changes coat', () => {
 });
 
 import { act, waitFor } from '@testing-library/react';
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock('@/api/desktopPetApi', () => ({ reportDesktopPetStatus: vi.fn(async () => {}) }));
 const nativeMode = vi.hoisted(() => vi.fn(() => false));
 vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@tauri-apps/api/core')>()),
@@ -217,5 +219,42 @@ test.each([true, false])('花卷菜单切换精选、随机并收藏，原生菜
     localStorage.clear();
     nativeMode.mockReturnValue(false);
     vi.restoreAllMocks();
+  }
+});
+
+test('后台局部跟踪由可见内置窗口注册，开关与隐藏不会重复注册', async () => {
+  const api = await import('@/api/desktopPetApi');
+  const report = vi.mocked(api.reportDesktopPetStatus).mockClear();
+  nativeMode.mockReturnValue(true);
+  const key = 'cc-notice.pet.touch.enabled';
+  localStorage.removeItem(key);
+  const properties = {
+    plugins: [],
+    hostStatus: null,
+    onCommand: vi.fn(),
+    rendererMode: 'canvas-procedural' as const,
+  };
+  const v = render(<DesktopPetWindow {...properties} runtime={runtime()} />);
+  try {
+    expect(report).toHaveBeenLastCalledWith('local-hover', true);
+    fireEvent(window, new Event('blur'));
+    expect(report).toHaveBeenCalledTimes(1);
+    localStorage.setItem(key, 'false');
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(report).toHaveBeenCalledTimes(2);
+    expect(report).toHaveBeenLastCalledWith('local-hover', false);
+    localStorage.removeItem(key);
+    fireEvent(window, new StorageEvent('storage', { key }));
+    expect(report).toHaveBeenLastCalledWith('local-hover', true);
+    v.rerender(
+      <DesktopPetWindow {...properties} runtime={{ ...runtime(), visibility: 'hidden-by-user' }} />
+    );
+    expect(report).toHaveBeenLastCalledWith('local-hover', false);
+    expect(report).toHaveBeenCalledTimes(4);
+  } finally {
+    v.unmount();
+    nativeMode.mockReturnValue(false);
+    vi.restoreAllMocks();
+    localStorage.removeItem(key);
   }
 });

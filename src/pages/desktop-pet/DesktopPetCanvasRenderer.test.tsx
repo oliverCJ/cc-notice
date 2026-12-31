@@ -1813,3 +1813,149 @@ test.each(['calico', 'ginger', 'doudou'])(
     }
   }
 );
+
+test('真实窗口只响应局部悬停；全局视线不抢占，拖窗与通知中断', () => {
+  const key = 'cc-notice.pet.character',
+    prev = localStorage.getItem(key);
+  localStorage.setItem(key, 'ginger');
+  listenMock.mockReset().mockResolvedValue(vi.fn());
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  vi.stubGlobal('PointerEvent', MouseEvent);
+  vi.stubGlobal(
+    'DOMPoint',
+    class {
+      constructor(
+        public x: number,
+        public y: number
+      ) {}
+      matrixTransform() {
+        return this;
+      }
+    }
+  );
+  const state = createDesktopPetRuntime(),
+    drag = vi.fn();
+  const v = render(<DesktopPetCanvasRenderer runtime={state} onDragStart={drag} />);
+  try {
+    const root = screen.getByTestId('desktop-pet-canvas-renderer'),
+      head = v.container.querySelector('[data-part=head]')!;
+    for (const node of [head, v.container.querySelector('svg')!])
+      Object.assign(node, { getScreenCTM: () => ({ inverse: () => ({}) }) });
+    const send = listenMock.mock.calls[0][1];
+    const rub = (x = 160, y = 55) => {
+      for (let i = 0; i < 125; i++) {
+        send({ payload: { type: 'pointer-target', normalizedX: 0.5, normalizedY: 0.4 } });
+        fireEvent.pointerMove(head, { clientX: x + 16 * Math.sin(i / 8), clientY: y, buttons: 0 });
+        vi.advanceTimersByTime(16);
+      }
+    };
+    const purr = () => Number(root.querySelector('[data-part=purr]')?.getAttribute('opacity') ?? 0);
+    rub();
+    expect(purr()).toBeGreaterThan(0.8);
+    expect(root.querySelector('[data-part=closedEye]')).toHaveAttribute('opacity', '1');
+    expect(drag).not.toHaveBeenCalled();
+    fireEvent.mouseDown(head, { button: 0, clientX: 150, clientY: 60 });
+    fireEvent.pointerMove(head, { buttons: 1, clientX: 174, clientY: 60 });
+    fireEvent.mouseUp(head, { button: 0 });
+    vi.advanceTimersByTime(100);
+    expect(drag).toHaveBeenCalledTimes(1);
+    expect(purr()).toBe(0);
+    rub(152, 252);
+    expect(purr()).toBe(0);
+    rub();
+    expect(purr()).toBeGreaterThan(0.8);
+    send({ payload: { type: 'keyboard-regions', held: 1, tapped: 1 } });
+    vi.advanceTimersByTime(64);
+    expect(purr()).toBe(0);
+    send({ payload: { type: 'keyboard-regions', held: 0, tapped: 0 } });
+    rub();
+    expect(purr()).toBeGreaterThan(0.8);
+    v.rerender(<DesktopPetCanvasRenderer runtime={runtime()} />);
+    vi.advanceTimersByTime(96);
+    expect(purr()).toBe(0);
+  } finally {
+    v.unmount();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    if (prev === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, prev);
+  }
+});
+
+test('失焦后无需点击，通过原生局部移动抚摸；停用和离开时结束', () => {
+  const key = 'cc-notice.pet.character',
+    prev = localStorage.getItem(key);
+  localStorage.setItem(key, 'ginger');
+  listenMock.mockReset().mockResolvedValue(vi.fn());
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  vi.stubGlobal(
+    'DOMPoint',
+    class {
+      constructor(
+        public x: number,
+        public y: number
+      ) {}
+      matrixTransform() {
+        return this;
+      }
+    }
+  );
+  const drag = vi.fn(),
+    v = render(<DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} onDragStart={drag} />);
+  try {
+    const root = screen.getByTestId('desktop-pet-canvas-renderer');
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 320,
+      height: 368,
+    } as DOMRect);
+    for (const node of [root.querySelector('svg')!, root.querySelector('[data-part=head]')!])
+      Object.assign(node, { getScreenCTM: () => ({ inverse: () => ({}) }) });
+    const send = listenMock.mock.calls[0][1];
+    const warm = () => Number(root.querySelector('[data-part=purr]')?.getAttribute('opacity'));
+    const rub = () => {
+      for (let j = 0; j < 130; j++) {
+        send({
+          payload: { type: 'local-hover', x: (160 + 21 * Math.sin(j / 9)) / 320, y: 55 / 368 },
+        });
+        vi.advanceTimersByTime(16);
+      }
+    };
+    fireEvent(window, new Event('blur'));
+    rub();
+    expect(warm()).toBeGreaterThan(0.8);
+    expect(drag).not.toHaveBeenCalled();
+    send({ payload: { type: 'local-leave' } });
+    vi.advanceTimersByTime(4800);
+    expect(warm()).toBe(0);
+    localStorage.setItem('cc-notice.pet.touch.enabled', 'false');
+    fireEvent(window, new StorageEvent('storage', { key: 'cc-notice.pet.touch.enabled' }));
+    rub();
+    expect(warm()).toBe(0);
+  } finally {
+    v.unmount();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.removeItem('cc-notice.pet.touch.enabled');
+    if (prev === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, prev);
+  }
+});

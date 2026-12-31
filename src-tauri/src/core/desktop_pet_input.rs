@@ -77,6 +77,12 @@ pub enum DesktopPetInputPermissionStatus {
 )]
 pub enum DesktopPetInputEvent {
     PointerReset,
+    // 仅桌宠窗口的相对位置，不是全局视线坐标。
+    LocalHover {
+        x: f64,
+        y: f64,
+    },
+    LocalLeave,
     Scroll {
         x: f64,
         y: f64,
@@ -131,4 +137,23 @@ pub struct DesktopPetInputSnapshot {
     pub keyboard_intensity: f64,
     pub keyboard_active: bool,
     pub last_error_code: Option<String>,
+}
+
+/// AppKit 以点为单位。转成窗口内比例，避免不同显示器倍率与 WebView 缩放影响命中。
+#[cfg(target_os = "macos")]
+pub fn local_hover(
+    (x, y): (f64, f64),
+    (w, h): (f64, f64),
+    flipped: bool,
+    key: bool,
+    buttons: usize,
+) -> Option<DesktopPetInputEvent> {
+    if key || buttons != 0 || !w.is_finite() || !h.is_finite() || w <= 0. || h <= 0. {
+        return None;
+    }
+    let y = if flipped { y } else { h - y };
+    if !(0.0..w).contains(&x) || !(0.0..h).contains(&y) {
+        return None;
+    }
+    Some(DesktopPetInputEvent::LocalHover { x: x / w, y: y / h })
 }

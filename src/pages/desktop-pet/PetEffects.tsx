@@ -19,6 +19,20 @@ export function PetEffects({ character }: { character: Character }) {
       stroke="#fff5e3"
       strokeWidth="1.35"
     >
+      <g data-part="purr" opacity="0" fill="none">
+        {[-1, 1].map((dir) => (
+          <g key={dir} transform={`scale(${dir} 1)`}>
+            {['#fff9ef', '#96644b'].map((stroke, i) => (
+              <path
+                key={stroke}
+                d="M89 -14Q97 -1 90 13M97 -19Q108 0 99 17"
+                stroke={stroke}
+                strokeWidth={i ? 1.7 : 4.7}
+              />
+            ))}
+          </g>
+        ))}
+      </g>
       {kinds.map((k) => (
         <g
           key={k}
