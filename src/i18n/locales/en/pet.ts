@@ -269,7 +269,7 @@ export const pet = {
     corgi: 'Maimai',
     yellowDog: 'Ahuang',
     calico: 'Huajuan',
-    ginger: 'Niangao',
+    ginger: 'Juzi',
     doudou: 'Doudou',
     dengpao: 'Dengpao',
   },
@@ -318,6 +318,7 @@ export const pet = {
 
     lynx: 'Lynx',
     bicolor: 'Bicolor',
+    golden: 'Golden shaded',
     orangeWhite: 'Orange & white',
     orangeTabby: 'Orange tabby',
     maple: 'Maple',

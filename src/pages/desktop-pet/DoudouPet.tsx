@@ -1,3 +1,4 @@
+import { RestFur } from './RestFur';
 import { Ear, Tail } from './catFur';
 import { ShoulderBloom } from './ShoulderBloom';
 import { useId } from 'react';
@@ -301,8 +302,7 @@ export function DoudouPet({
         />
       </g>
       <g data-part="loaf" visibility="hidden" pointerEvents="none">
-        <path data-part="chestTuft" fill={paint('floof')} />
-        <path data-part="chestRim" fill="none" stroke="#c6c9cc" />
+        <RestFur id={id} coat="silver" />
         {shoulder && <ShoulderBloom color="#fffefa" />}
       </g>
       <g data-part="headPose">

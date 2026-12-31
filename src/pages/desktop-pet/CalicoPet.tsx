@@ -1,3 +1,4 @@
+import { RestFur } from './RestFur';
 import type { CalicoChoice } from '@/domain/calicoPattern';
 import { resolveCalico, MarkingDefs, Markings } from './CalicoMarkings';
 import {
@@ -156,12 +157,6 @@ export function CalicoPet({
           <stop offset="1" stopColor="#796154" />
         </radialGradient>
 
-        <linearGradient id={id + 'chestLight'} x2="0" y2="1">
-          <stop stopColor={tone ? bib.mid : '#fcf6ec'} stopOpacity="0" />
-          <stop offset=".44" stopColor={tone ? bib.mid : '#fcf6ec'} stopOpacity=".25" />
-          <stop offset=".65" stopColor={tone ? bib.light : '#fffdf6'} />
-          <stop offset="1" stopColor={tone ? bib.edge : '#dad0c6'} />
-        </linearGradient>
         <linearGradient id={id + 'tailFur'} x2=".22" y2="1">
           <stop stopColor="#bea080" />
           <stop offset=".6" stopColor="#96694c" />
@@ -319,13 +314,7 @@ export function CalicoPet({
           </g>
           {/* 胸毛在腕部上方逐渐垂落，遮住内折的脚趾，不使用第二套趴卧身体。 */}
           <g data-part="loaf" pointerEvents="none" visibility="hidden">
-            <path data-part="chestTuft" fill={paint('chestLight')} />
-            <path
-              data-part="chestRim"
-              fill="none"
-              stroke={tone ? bib.edge : '#c9b7ab'}
-              strokeWidth="1.15"
-            />
+            <RestFur id={id} coat="calico" bib={tone ? bib : undefined} />
             {shoulder && <ShoulderBloom color={tone ? bib.light : '#fffaf1'} />}
           </g>
         </>

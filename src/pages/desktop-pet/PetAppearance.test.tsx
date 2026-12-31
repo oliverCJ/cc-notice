@@ -36,7 +36,7 @@ import { caps } from '@/domain/desktopPetCaps';
 test.each([
   ['银渐层', '豆豆'],
   ['三花彩狸', '花卷'],
-  ['橘猫', '年糕'],
+  ['橘猫', '橘子'],
 ])('restores %s with independent artwork and shared interaction layers', (species, name) => {
   const { unmount } = render(<PetAppearance />);
   fireEvent.click(screen.getByRole('button', { name: new RegExp(species) }));
@@ -87,7 +87,7 @@ test.each(['corgi', 'yellowDog'])('隐藏 %s 并临时回退到栗栗，不覆�
     expect(screen.queryAllByRole('button', { name: /柯基|中华田园犬|麦麦|阿黄/ })).toHaveLength(0);
     expect(screen.getByRole('button', { name: /小熊猫/ })).toHaveAttribute('aria-pressed', 'true');
     expect(localStorage.getItem(key)).toBe(id);
-    fireEvent.click(screen.getByRole('button', { name: /年糕/ }));
+    fireEvent.click(screen.getByRole('button', { name: /橘子/ }));
     expect(localStorage.getItem(key)).toBe('ginger');
     localStorage.setItem(key, id);
     fireEvent(window, new StorageEvent('storage', { key, newValue: id }));
@@ -183,7 +183,8 @@ test('外观中的颜色卡展示对应角色头像，不增加动画实例', ()
   render(<PetAppearance />);
   for (const [id, name] of [
     ['栗栗', '蓝莓'],
-    ['年糕', '全橘'],
+    ['橘子', '金渐层'],
+    ['橘子', '全橘'],
     ['灯泡', '双色'],
   ]) {
     fireEvent.click(screen.getByRole('button', { name: new RegExp(id) }));
@@ -215,3 +216,23 @@ test('抚摸默认开启，只保存开关并接收其他窗口修改', () => {
   v.unmount();
   localStorage.removeItem(key);
 });
+
+test.each([null, 'orangeWhite', 'orangeTabby', 'golden'])(
+  '橘子默认金渐层且保留已选 %s，头像和画布一致',
+  (saved) => {
+    localStorage.clear();
+    localStorage.setItem('cc-notice.pet.character', 'ginger');
+    const key = 'cc-notice.pet.coat.ginger';
+    if (saved) localStorage.setItem(key, saved);
+    try {
+      render(<PetAppearance />);
+      const stage = screen.getByTestId('desktop-pet-canvas-renderer');
+      expect(stage).toHaveAttribute('data-coat', saved ?? 'golden');
+      expect(localStorage.getItem(key)).toBe(saved);
+      const color = screen.getByRole('button', { name: '金渐层' });
+      expect(color.querySelector('[data-part=gingerTip]')).toHaveAttribute('stroke', '#4d352a');
+    } finally {
+      localStorage.clear();
+    }
+  }
+);

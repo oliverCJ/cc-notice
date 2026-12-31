@@ -127,3 +127,14 @@ test('折腕翻掌时内肘不能被爪尖反向穿过', () => {
     }
   }
 });
+
+test('橘子伸爪饱满肩根但不改变腕点，未伸展时复用原曲线', () => {
+  const shape = (stretch: number) => calicoArm(true, 94, 181, 30, 231, neutral, 0, 1, 174, stretch);
+  expect(shape(0)).toEqual(calicoArm(true, 94, 181, 30, 231, neutral, 0, 1, 174));
+  for (let i = 0; i <= 20; i++) {
+    const arm = shape(i / 20),
+      v = arm.path.match(/-?[\d.]+/g)!.map(Number);
+    expect([arm.px, arm.py]).toEqual([30, 231]);
+    expect(Math.hypot(v[0] - v[6], v[1] - v[7])).toBeCloseTo(34 + (7 * i) / 20, 1);
+  }
+});

@@ -15,7 +15,8 @@ export function calicoArm(
   gesture: CalicoGesture,
   pat = 0,
   reach = 0,
-  groomWristY = 166
+  groomWristY = 166,
+  stretch = 0
 ) {
   const { fold, lick } = gesture;
   const sign = left ? -1 : 1,
@@ -25,7 +26,9 @@ export function calicoArm(
   // 先内折腕部，再让肩胛沿身体两侧放平，给颈毛留出空间。
   // 舔爪只轻微转肩。内侧上臂被折回的前臂遮住，不再靠外移肩根为腕部让位。
   sx += sign * 19 * settle - raise;
-  const innerShoulder = 17 - 12 * raise;
+  // 橘子触鼠时只扩大肩根和肘弧；腕点和趾向保持输入目标。
+  const width = 17 + 3.5 * stretch;
+  const innerShoulder = width - 12 * raise;
   sy += 15 * settle + 3 * raise;
   px = shift(px, 160 + sign * 28, tuck) + sign * 6 * Math.sin(Math.PI * tuck);
   py = shift(py, 210, tuck) + 7 * Math.sin(Math.PI * tuck);
@@ -83,25 +86,28 @@ export function calicoArm(
       side > 0 ? 24 : -12,
       rub
     );
-    const shoulderEdge = side > 0 ? innerShoulder : -17;
+    const shoulderEdge = side > 0 ? innerShoulder : -width;
     const x0 = shoulderEdge * Math.cos(rootAngle),
       y0 = shoulderEdge * Math.sin(rootAngle);
     const edge = side > 0 ? -4 + palmInset : -4;
     const x1 = a + side * 16 * cos - edge * sin,
       y1 = b + side * 16 * sin + edge * cos;
     const elbow = point(
-      shift((x0 + 2 * cx) / 3, outer ? -41 : 5, raise) - (outer ? 11 : 0) * arc,
-      shift((y0 + 2 * cy) / 3, outer ? 46 : 3, raise)
+      shift((x0 + 2 * cx) / 3 + (outer ? -2 : 5) * stretch, outer ? -41 : 5, raise) -
+        (outer ? 11 : 0) * arc,
+      shift((y0 + 2 * cy) / 3 + (outer ? -4 : 4) * stretch, outer ? 46 : 3, raise)
     );
     const wrist = point(
-      shift((x1 + 2 * cx) / 3, outer ? -3 : 7, raise) - (outer ? 17 : 4) * arc,
-      shift((y1 + 2 * cy) / 3, outer ? 46 : -5, raise) + (outer ? 10 : 0) * arc
+      shift((x1 + 2 * cx) / 3 + (outer ? 2 : -1) * stretch, outer ? -3 : 7, raise) -
+        (outer ? 17 : 4) * arc,
+      shift((y1 + 2 * cy) / 3 + (outer ? 1 : -2) * stretch, outer ? 46 : -5, raise) +
+        (outer ? 10 : 0) * arc
     );
     return side > 0
       ? `C${elbow} ${wrist} ${tip(16, -4 + palmInset)}`
-      : `C${wrist} ${elbow} ${base(-17, 0)}`;
+      : `C${wrist} ${elbow} ${base(-width, 0)}`;
   }
-  const path = `M${base(-17, 0)} C${base(-16, -19)} ${base(14 - 11 * raise, -19)} ${base(innerShoulder, 0)} ${flank(1)} C${tip(20 - 2 * arc, 6 + 3 * arc)} ${tip(13, 14)} ${tip(6, 12)} Q${tip(0, 15)} ${tip(-6, 12)} C${tip(-12, 14)} ${tip(-20, 6)} ${tip(-16, -4)} ${flank(-1)}Z`;
+  const path = `M${base(-width, 0)} C${base(-16 - 4 * stretch, -19 - 2 * stretch)} ${base(14 + 3 * stretch - 11 * raise, -19 - 2 * stretch)} ${base(innerShoulder, 0)} ${flank(1)} C${tip(20 - 2 * arc, 6 + 3 * arc)} ${tip(13, 14)} ${tip(6, 12)} Q${tip(0, 15)} ${tip(-6, 12)} C${tip(-12, 14)} ${tip(-20, 6)} ${tip(-16, -4)} ${flank(-1)}Z`;
   return {
     path,
     px,

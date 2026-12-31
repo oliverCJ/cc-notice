@@ -1,30 +1,19 @@
-import { Ear, Tail, Brisket, Iris, FaceLight, Muzzle, StudioDefs, coats } from './catFur';
+import { RestFur } from './RestFur';
+import { looks, JuziEye, FaceFur, CoatNap, Pigment, Pads } from './GingerFur';
+import type { GingerCoat } from './petCoat';
+import { Ear, Tail, Brisket, StudioDefs, coats } from './catFur';
 import { ShoulderBloom } from './ShoulderBloom';
 import { useId } from 'react';
 import { PetDesk } from './PetDesk';
-import type { GingerCoat } from './petCoat';
-
-const stroke = '#874f32',
-  dark = '#884025';
 const face =
-  'M76 90C75 53 104 24 147 25L144 22Q156 21 164 25L162 22Q207 23 228 55Q242 73 240 99L245 91Q245 104 239 110L244 107Q241 116 232 123L236 122C224 137 199 146 174 149Q152 154 127 146Q97 139 83 122L87 123Q77 116 73 107L78 110Q72 101 73 90L77 99Z';
+  'M78 82C80 57 96 37 122 30Q139 24 157 25L154 23Q161 23 166 26Q195 25 216 42Q239 60 242 87L245 84Q246 94 243 102L247 99Q247 110 241 118L244 117Q236 130 222 136L225 136Q206 149 181 151Q160 156 139 151Q113 149 95 136L98 136Q81 129 76 116L79 118Q72 108 73 98L77 101Q73 94 75 85L78 88Z';
 const torso =
-  'M112 103C106 125 88 136 78 160L77 155C63 177 61 207 82 218Q103 230 155 227Q217 233 238 217C257 203 252 167 238 152L239 158C227 138 205 122 201 102Z';
-const ear = 'M85 79C77 59 72 7 82 3C89 0 122 24 135 45Z';
+  'M108 107C106 124 87 139 76 163L76 159Q63 186 69 204L67 201C71 225 106 229 160 228C211 229 248 226 253 201L251 203Q258 181 244 154L245 162C232 131 214 125 211 105Z';
+const ear = 'M89 74C81 60 74 26 79 14Q82 3 93 10Q118 22 134 46L115 63Z';
 const ring = 'M200 206C257 232 289 194 275 164C267 143 250 131 264 110Q269 102 277 100';
-const lip = 'M147 124C150 127 156 127 160 123C165 127 170 127 173 124';
+const lip = 'M147 124Q154 128 160 123Q166 128 173 124';
 const sides = [-1, 1] as const;
 const mirror = (side: number) => (side < 0 ? undefined : 'translate(320 0) scale(-1 1)');
-const colors = {
-  fur: ['#ffdfa7', '#f6bc73', '#d98443', '#974623'],
-  ivory: ['#fffefa', '#fffaf0', '#f9ecdb', '#e1c7aa'],
-  chest: ['#ffe9bf', '#ffdc94', '#efae5d', '#d78134'],
-  pink: ['#ffe9cc', '#f5ba9a', '#dc8a74', '#b25842'],
-  amber: ['#ffe39b', '#e5b65b', '#ab7336', '#503222'],
-  glass: ['#514638', '#271f1b', '#170f0d', '#100c0a'],
-  rose: ['#ffc5ab', '#ef977e', '#d66d56'],
-};
-// 两种花色共用一套轮廓和关节，换色不替换已被动画时钟缓存的节点。
 export function GingerPet({
   shoulder,
   body,
@@ -36,35 +25,50 @@ export function GingerPet({
 }) {
   const id = useId().replace(/:/g, '');
   const paint = (name: string) => `url(#${id}${name})`;
-  const white = coat === 'orangeWhite',
-    pale = white ? '#fff9e9' : '#ffdda6';
+  const c = looks[coat],
+    stroke = c.edge,
+    dark = c.mark,
+    white = coat === 'orangeWhite',
+    gold = coat === 'golden',
+    pale = white ? '#fffaf1' : gold ? '#fae8cb' : '#ffdda6';
   return (
     <g stroke="none" strokeWidth="1.65" strokeLinejoin="round" strokeLinecap="round">
       <defs>
         <StudioDefs id={id} c={{ ...coats[0], iris: white ? '#d59c46' : '#d0a857' }} />
-        {Object.entries(colors).map(([name, stops]) => (
-          <radialGradient
-            key={name}
-            id={id + name}
-            cx={name === 'glass' ? '.35' : '.48'}
-            cy={name === 'glass' ? '.05' : name === 'amber' ? '.85' : '.4'}
-            r={name === 'glass' || name === 'amber' ? '.86' : '.66'}
+        <Pigment id={id} coat={coat} />
+        {/* 渐变跟着嘴垫的局部坐标走。只把上排主须靠根的一段染深，左右长度略有差别。 */}
+        {sides.map((side) => (
+          <linearGradient
+            key={side}
+            id={id + 'whisker' + side}
+            gradientUnits="userSpaceOnUse"
+            x1="141"
+            x2="44"
+            y1="0"
+            y2="0"
           >
-            {stops.map((color, i) => (
-              <stop key={color} offset={i / (stops.length - 1)} stopColor={color} />
-            ))}
-          </radialGradient>
+            <stop stopColor="#84522e" stopOpacity=".52" />
+            <stop offset=".09" stopColor="#493123" />
+            <stop offset={side < 0 ? 0.25 : 0.17} stopColor="#503724" />
+            <stop offset={side < 0 ? 0.39 : 0.31} stopColor="#fff2d8" />
+            <stop offset=".67" stopColor="#fffdf2" />
+            <stop offset="1" stopColor="#fffef4" stopOpacity=".32" />
+          </linearGradient>
         ))}
-        <radialGradient id={id + 'root'} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="45">
-          <stop offset=".25" stopColor="#985124" stopOpacity="0" />
-          <stop offset=".68" stopColor="#9e6137" stopOpacity=".65" />
-          <stop offset="1" stopColor="#815033" />
+        <radialGradient id={id + 'ivory'}>
+          <stop stopColor="#fffef9" />
+          <stop offset="1" stopColor="#f6e7d4" />
         </radialGradient>
-        <linearGradient id={id + 'bib'} x2="0" y2="1">
-          <stop stopColor={pale} stopOpacity="0" />
-          <stop offset=".68" stopColor={pale} />
-          <stop offset="1" stopColor={white ? '#ead7bf' : '#efb666'} />
-        </linearGradient>
+        <radialGradient id={id + 'chest'} cx=".5" cy=".65" r=".62">
+          {c.bib.map((v, i) => (
+            <stop key={i} stopColor={v} offset={i / 3} />
+          ))}
+        </radialGradient>
+        <radialGradient id={id + 'root'} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="45">
+          <stop offset=".25" stopColor={c.edge} stopOpacity="0" />
+          <stop offset=".68" stopColor={c.edge} stopOpacity=".46" />
+          <stop offset="1" stopColor={c.edge} />
+        </radialGradient>
         {(['sleeveL', 'sleeveR'] as const).map((name) => (
           <linearGradient
             key={name}
@@ -76,16 +80,16 @@ export function GingerPet({
             x2="0"
             y2="64"
           >
-            <stop stopColor="#eca050" />
-            <stop offset=".4" stopColor="#f0b775" />
-            <stop offset=".43" stopColor="#c4773b" />
-            <stop offset=".49" stopColor="#ec9c49" />
-            <stop offset=".57" stopColor="#edb366" />
-            <stop offset=".59" stopColor="#cf7c41" />
-            <stop offset=".65" stopColor="#efa453" />
-            <stop offset=".68" stopColor="#ffc87a" />
-            <stop offset=".71" stopColor={white ? '#fff9ea' : '#ffcf86'} />
-            <stop offset="1" stopColor={white ? '#f8e7d3' : '#eca454'} />
+            <stop stopColor={c.body[2]} />
+            <stop offset=".28" stopColor={c.fur[2]} />
+            <stop offset=".40" stopColor={c.fur[1]} />
+            <stop offset=".44" stopColor={gold ? '#e0af75' : '#cb7b3d'} />
+            <stop offset=".48" stopColor={gold ? '#dfb37b' : c.fur[2]} />
+            <stop offset=".57" stopColor={gold ? '#e5bc86' : c.fur[1]} />
+            <stop offset=".6" stopColor={gold ? '#e6b77e' : '#d98d4e'} />
+            <stop offset=".68" stopColor={gold ? '#eac38e' : c.fur[1]} />
+            <stop offset=".73" stopColor={white ? '#fff9ec' : gold ? '#edc892' : '#ffd695'} />
+            <stop offset="1" stopColor={white ? '#f7e6d4' : gold ? '#dba666' : '#e99d50'} />
           </linearGradient>
         ))}
         <clipPath id={id + 'lids'}>
@@ -102,7 +106,7 @@ export function GingerPet({
           <path d={torso} />
         </clipPath>
         <clipPath id={id + 'orb'}>
-          <path d="M-17 -4C-12 -14 1 -17 10 -10Q16 -6 15 6Q12 14 0 14Q-14 13 -17 -4" />
+          <path d="M-17 -6C-10 -16 4 -16 12 -9Q17 -3 15 6C5 18 -15 16 -17 -6Z" />
         </clipPath>
         <clipPath id={id + 'lip'}>
           <path d={lip + 'V145H147Z'} />
@@ -112,10 +116,11 @@ export function GingerPet({
       <g data-part="tailTurn">
         <g data-part="tail">
           <use href={'#' + id + 'tail'} stroke={stroke} strokeWidth="32" />
-          <use href={'#' + id + 'tail'} stroke="#e99f55" strokeWidth="29" />
+          <use href={'#' + id + 'tail'} stroke={paint('tailPaint')} strokeWidth="29" />
           <use
             href={'#' + id + 'tail'}
-            stroke="#ab5329"
+            stroke={c.mark}
+            opacity={gold ? 0.065 : 0.65}
             strokeWidth="29"
             strokeDasharray="12 16 12 13 11 13 14 19 8 12 7 14 11 79"
             strokeLinecap="butt"
@@ -130,7 +135,7 @@ export function GingerPet({
           <path
             data-part="gingerTip"
             d="M271 103Q275 100 277 100"
-            stroke={white ? '#fff1d5' : '#ae5928'}
+            stroke={c.tip}
             strokeWidth="29"
             fill="none"
           />
@@ -164,7 +169,7 @@ export function GingerPet({
             ref={body}
             data-testid="desktop-pet-canvas-body"
             d={torso}
-            fill={paint('fur')}
+            fill={paint('coat')}
             stroke={stroke}
           />
           <g clipPath={paint('chestClip')}>
@@ -173,15 +178,19 @@ export function GingerPet({
                 <path
                   d="M78 132Q87 158 116 167L102 165L106 169Q78 163 69 148M61 159Q72 175 94 183L87 183L95 188Q71 184 58 176M57 186Q75 204 93 203Q67 208 55 201"
                   fill={dark}
-                  opacity=".47"
+                  opacity={gold ? 0.09 : 0.43}
                 />
-                <path d="M68 181Q80 190 91 191L79 192Q69 190 68 181" fill="#ffdb8a" />
+                <path
+                  d="M68 181Q80 190 91 191L79 192Q69 190 68 181"
+                  fill="#ffdb8a"
+                  opacity={gold ? 0.15 : 0.65}
+                />
               </g>
             ))}
             <path
               d="M110 122Q114 144 98 167L109 159Q105 182 99 191L109 187Q99 205 120 227Q155 235 203 227Q217 210 213 186L220 190Q206 174 210 161L218 167Q203 144 209 117Z"
               data-part="gingerChest"
-              fill={paint(white ? 'ivory' : 'chest')}
+              fill={paint('milk')}
             />
             <path
               d="M114 131Q155 161 207 131L194 148L200 147Q186 159 164 161L168 164Q129 158 114 131"
@@ -191,8 +200,9 @@ export function GingerPet({
             <path
               d="M122 154Q143 168 157 164L152 168Q177 167 198 153L181 171L182 168Q143 184 122 154M130 178Q154 191 185 177L174 188L177 184Q145 195 130 178"
               fill={white ? '#ecd4ba' : '#bb632b'}
-              opacity=".32"
+              opacity={gold ? 0.08 : 0.23}
             />
+            <CoatNap coat={coat} />
             <Brisket id={id} v={white ? 6 : 7} />
           </g>
         </g>
@@ -208,9 +218,8 @@ export function GingerPet({
         />
       </g>
       <g data-part="loaf" visibility="hidden" pointerEvents="none">
-        <path data-part="chestTuft" fill={paint('bib')} />
-        <path data-part="chestRim" stroke={white ? '#d4b091' : '#c07b39'} fill="none" />
-        {shoulder && <ShoulderBloom color={white ? '#fff9e9' : '#ffdda6'} />}
+        <RestFur id={id} coat={coat} />
+        {shoulder && <ShoulderBloom color={pale} />}
       </g>
       <g data-part="headPose">
         <g data-part="head">
@@ -218,132 +227,32 @@ export function GingerPet({
             <g key={side} transform={mirror(side)}>
               <g data-part={side < 0 ? 'earL' : 'earR'}>
                 <path fill={paint('fur')} stroke={stroke} strokeWidth="1.65" d={ear} />
-                <path d="M89 65Q76 13 86 11Q101 17 123 45Z" fill={paint('pink')} />
-                <Ear v={white ? 6 : 7} side={side === 1 ? 1 : 0} />
+                <path d="M92 63C83 45 79 17 86 15Q96 13 121 44L112 56Z" fill={paint('shell')} />
+                <g transform="translate(4 8) scale(.97 .84)">
+                  <Ear v={white ? 6 : 7} side={side === 1 ? 1 : 0} />
+                </g>
+                <path
+                  d="M81 24Q80 9 90 12Q108 17 124 38Q106 21 90 16Q84 14 81 24"
+                  fill="#fff1cf"
+                  opacity=".7"
+                />
               </g>
             </g>
           ))}
-          <path d={face} fill={paint('fur')} stroke={stroke} />
+          <path d={face} fill={paint('fur')} stroke="none" />
           <g clipPath={paint('mask')}>
             <g data-part="markings">
-              {sides.map((side) => (
-                <g key={side} transform={mirror(side)}>
-                  <path
-                    d="M78 53Q108 64 129 57L123 61L135 59Q119 69 94 65M70 79Q83 82 105 77Q96 83 81 87L88 88Q79 90 70 90"
-                    fill="#e49040"
-                    opacity=".58"
-                  />
-                  <path
-                    d="M69 96Q86 82 111 83Q91 89 81 101L82 97L71 106M73 111Q91 101 118 102L106 105L111 106Q98 106 78 120M82 125Q98 114 123 114Q105 117 96 127"
-                    fill={dark}
-                    opacity=".6"
-                  />
-                  <path
-                    d="M93 73Q111 58 141 70Q111 65 93 75M94 99Q119 91 139 97Q120 95 94 99"
-                    fill="#ffe1a4"
-                    opacity=".64"
-                  />
-                  <path
-                    d="M115 38Q129 40 137 59L130 51L131 55Q123 43 115 38M133 25Q144 31 150 53L149 61L145 52L145 56Q143 40 133 25M145 34Q152 37 157 49L156 56Q153 44 145 42M158 22L160 22V39L157 33Z"
-                    fill="#ae5523"
-                    opacity=".68"
-                  />
-                  <path
-                    d="M115 44Q125 49 130 58M133 38L140 54M152 30Q156 38 156 40"
-                    stroke="#ffde95"
-                    strokeWidth="2.2"
-                    fill="none"
-                  />
-                </g>
-              ))}
-              <path
-                d={
-                  white
-                    ? 'M70 113C111 133 117 108 137 105Q149 103 151 90Q154 73 157 73L160 68Q165 78 168 88Q171 100 182 105C205 107 212 135 250 113V162H70Z'
-                    : 'M70 113C111 133 117 108 137 105Q149 103 151 90Q154 94 157 95L160 97Q165 94 168 88Q171 100 182 105C205 107 212 135 250 113V162H70Z'
-                }
-                fill={pale}
-              />
-              <path
-                d="M119 121Q136 106 160 110Q185 108 201 121Q191 146 160 149Q130 146 119 121"
-                fill="#fffdf4"
-                opacity={white ? 0.65 : 0.44}
-              />
-              <path
-                d="M113 35Q132 33 139 56L132 47L132 52Q125 42 113 35M146 37Q154 42 159 54L164 39L165 47L173 36Q168 53 161 60L160 56L157 62L152 50L150 55Z M193 34Q187 38 181 54L186 49L185 55Q192 43 206 39L196 39L204 34Z"
-                fill="#8b4525"
-                opacity=".59"
-              />
-              <path
-                d="M80 96Q98 86 112 90L104 93L110 93L86 101 M83 117Q99 107 120 106L100 114L106 114L93 119M209 101Q226 96 239 87L236 96L228 97L232 99Z"
-                fill="#ad5527"
-                opacity=".66"
-              />
+              <FaceFur id={id} coat={coat} />
             </g>
-            <ellipse cx="160" cy="88" rx="98" ry="84" fill={paint('form')} />
-            <g data-part="markings">
-              <FaceLight id={id} v={white ? 6 : 7} />
-            </g>
+            <ellipse cx="160" cy="89" rx="97" ry="84" fill={paint('form')} opacity=".65" />
           </g>
-          <path d={face} fill="none" stroke={stroke} strokeWidth="1.35" />
+          <path d={face} fill="none" stroke={stroke} strokeWidth="1.35" opacity=".92" />
           <g data-part="face">
             {sides.map((side) => (
-              <g key={side} transform={`translate(${160 + 33 * side} 85)`}>
-                <g data-part={side < 0 ? 'eyeL' : 'eyeR'}>
-                  <g data-part="openEye" clipPath={paint('lids')}>
-                    <g transform={`scale(${-side * 1.05} 1.04)`}>
-                      <path
-                        d="M-20 -7Q-19 -6 -16 -9C-5 -19 13 -18 16 -4Q17 3 16 8L14 8Q10 16 0 15Q-15 15 -18 -3Z"
-                        fill="#573420"
-                      />
-                      <g clipPath={paint('orb')}>
-                        <Iris id={id} />
-                        <g transform={`scale(${-side * 1.05} 1.04)`}>
-                          <g
-                            data-part="pupil"
-                            data-testid={
-                              side < 0
-                                ? 'desktop-pet-canvas-eye-left'
-                                : 'desktop-pet-canvas-eye-right'
-                            }
-                          >
-                            <ellipse rx="9.6" ry="13.5" fill={paint('glass')} />
-                            <ellipse cx="-5" cy="-6" rx="3.1" ry="2.6" fill="#fff" />
-                            <circle cx="5" cy="5" r="1.35" fill="#fff5d6" />
-                          </g>
-                        </g>
-                        <rect
-                          x="-19"
-                          y="-15"
-                          width="38"
-                          height="29"
-                          fill={paint('lash')}
-                          opacity=".57"
-                        />
-                      </g>
-                      <path d="M-8 11Q0 15 9 11" stroke="#ffe4aa" strokeWidth="1.15" fill="none" />
-                    </g>
-                  </g>
-                  <path
-                    data-part="closedEye"
-                    opacity="0"
-                    d="M-15 0Q0 10 15 0"
-                    stroke="#583520"
-                    strokeWidth="3"
-                    fill="none"
-                  />
-                  <path
-                    data-part="brow"
-                    opacity="0"
-                    d={side < 0 ? 'M-10 -22l17 6' : 'M10 -22l-17 6'}
-                    stroke={stroke}
-                    strokeWidth="2.3"
-                  />
-                </g>
-              </g>
+              <JuziEye key={side} id={id} side={side} />
             ))}
             <g data-part="muzzle">
-              <Muzzle id={id} />
+              <Pads id={id} />
               <g transform="translate(0 2)">
                 <g clipPath={paint('lip')}>
                   <g data-part="tongue" opacity="0">
@@ -369,7 +278,7 @@ export function GingerPet({
                     <path d="M154 132Q160 127 166 132Q160 137 154 132" fill="#f99289" />
                   </g>
                 </g>
-                <path d="M160 115V123" stroke="#724330" />
+                <path d="M160 118V123" stroke="#724330" />
                 <path data-part="mouth" d={lip} stroke="#724330" fill="none" />
                 <path
                   data-part="concern"
@@ -383,16 +292,16 @@ export function GingerPet({
                   <ellipse cx="209" cy="106" rx="10" ry="4" />
                 </g>
                 <path
-                  d="M151 111Q151 108 160 109Q169 108 169 111C168 115 163 115 160 119C157 115 152 115 151 111Z"
-                  fill={paint('noseShade')}
+                  d="M150 110Q152 107 160 108Q168 107 170 110Q170 114 165 114L161 119Q160 120 159 119L155 114Q150 114 150 110Z"
+                  fill={paint('rose')}
                   stroke="#924e37"
                   strokeWidth="1.15"
                 />
                 <path
-                  d="M151 111Q155 111 157 115L153 114M169 111Q165 111 163 115L167 114"
+                  d="M151 111Q156 109 157 115Q155 112 152 113M169 111Q164 109 163 115Q165 112 168 113"
                   fill="#6a3928"
                 />
-                <path d="M155 110L160 110" stroke="#fff1de" />
+                <path d="M154 109Q158 108 162 109" stroke="#fff1de" />
                 {sides.map((side) => (
                   <g key={side} transform={mirror(side)}>
                     <g fill="#b8804b" opacity=".26">
@@ -401,11 +310,28 @@ export function GingerPet({
                       <circle cx="133" cy="117" r="1.05" />
                     </g>
                     <path
-                      d="M137 112Q95 100 57 105M135 115Q93 109 52 123M135 119Q103 122 70 141M133 121Q103 131 87 150"
+                      d={
+                        side < 0
+                          ? 'M141 113C119 111 92 119 47 131'
+                          : 'M140 113C120 114 85 111 46 124'
+                      }
+                      stroke={paint('whisker' + side)}
+                      strokeWidth="1.04"
+                      fill="none"
+                    />
+                    <path
+                      d="M139 116Q126 116 117 120M136 119Q130 120 123 123"
+                      stroke="#8c5935"
+                      strokeWidth=".76"
+                      opacity=".43"
+                      fill="none"
+                    />
+                    <path
+                      d="M134 111Q94 104 55 113M135 116Q92 119 50 146M135 119Q97 126 66 157M137 121Q106 131 85 157M129 118Q85 123 63 142"
                       fill="none"
                       stroke="#fff9e8"
-                      opacity=".96"
-                      strokeWidth=".95"
+                      opacity=".88"
+                      strokeWidth=".83"
                     />
                   </g>
                 ))}

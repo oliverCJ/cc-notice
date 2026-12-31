@@ -33,7 +33,7 @@ import { listen } from '@tauri-apps/api/event';
 import { Puppy } from './Puppy';
 import { characters, useCharacter } from './characters';
 import { RedPanda } from './RedPanda';
-import { isDengpaoCoat, isGingerCoat, type PetCoat } from './petCoat';
+import { defaultGingerCoat, isDengpaoCoat, isGingerCoat, type PetCoat } from './petCoat';
 import type { DesktopPetRuntimeState } from '@/domain/desktopPet';
 import { createDesktopPetCanvasPlan } from '@/domain/desktopPetCanvas';
 import {
@@ -132,7 +132,7 @@ export function DesktopPetCanvasRenderer({
   }, [enabled]);
   const calicoCoat = isCalico(requestedCoat) ? requestedCoat : 'native';
   const ginger = character === 'ginger';
-  const gingerCoat = isGingerCoat(requestedCoat) ? requestedCoat : 'orangeWhite';
+  const gingerCoat = isGingerCoat(requestedCoat) ? requestedCoat : defaultGingerCoat;
   const dengpao = character === 'dengpao';
   const dengpaoCoat = isDengpaoCoat(requestedCoat) ? requestedCoat : 'lynx';
   const coat =
@@ -363,8 +363,20 @@ export function DesktopPetCanvasRenderer({
     const round = (v: number) => Math.round(v * 100) / 100;
     const xy = (x: number, y: number) => `translate(${round(x)} ${round(y)})`;
     // 复用原胸毛的渐变和支撑侧曲线。抬臂侧的毛缘沿肩窝内收，而不是截在前臂中央。
+    const restClip = parts.get('restWindow')?.[0].getAttribute('data-clip');
     function shoulder(side: number, amount: number, fold: number, now: number) {
       const w = smoothStep((fold - 0.25) / 0.75);
+      if (restClip) {
+        // 常态下让毛尖越过前臂；通知抬爪时才按肩窝的动态路径裁掉抬起侧。
+        attr('restWindow', 'clip-path', amount > 0 ? restClip : 'none');
+        attr('restFur', 'opacity', String(round(w)));
+        if (w > 0)
+          move(
+            'restFur',
+            xy(160, 150 + w * (72 + Math.sin(now / 800) * 0.65)) +
+              ` scale(${round(0.68 + 0.32 * w)} ${round(0.66 + 0.34 * w)}) translate(-160 -222)`
+          );
+      }
       const width = 43 + 23 * w,
         low = 150 + w * (72 + Math.sin(now / 800) * 0.65),
         y = 137 + w * 49;
@@ -873,7 +885,7 @@ export function DesktopPetCanvasRenderer({
         }
         // 花卷的腹缘较低，庆祝高点多抬约 3 个单位，避免肚皮遮住趾尖。
         if (character === 'calico' && pose === 'cheer') desired.bodyY *= 1.4;
-        // 年糕的脸颊比花卷宽，挥手和呼叫需向外让出掌心的位置。
+        // 橘子的脸颊比花卷宽，挥手和呼叫需向外让出掌心的位置。
         if (ginger && (pose === 'wave' || pose === 'call' || pose === 'cheer'))
           desired.leftX -= 14 * desired.pad;
         // 灯泡的长围脖比脸宽：露掌绕到两侧，减轻歪头和摆尾，不改变脚底时序。
@@ -1302,7 +1314,7 @@ export function DesktopPetCanvasRenderer({
             : pose === 'wag'
               ? cycle * 10 - 4
               : Math.sin(tailPhase) * (dog ? 9 : 5);
-        // 年糕尾尖更靠右，给 16 单位的描边半径留出余量。
+        // 橘子尾尖更靠右，给 16 单位的描边半径留出余量。
         const angle = ginger ? rotation * 0.84 : rotation - rest * 5;
         move(
           'tail',
@@ -1528,8 +1540,10 @@ export function DesktopPetCanvasRenderer({
         patAmount * ((compact ? -130 : -118) + rub * 4) +
         down * 6 -
         folded * (20 - down * 14);
-      const dx = rightSpread + down * 10 - folded * (35 + down * 6);
-      const dy = right - rightLift + down * 6 - folded * (20 - down * 14);
+      // 使用原有伸手进度；退回键盘或消息接管时肩肘一起收回。
+      const stretch = ginger && !still ? smoothStep(reach) : 0;
+      const dx = -6 * stretch + rightSpread + down * 10 - folded * (35 + down * 6);
+      const dy = -4 * stretch + right - rightLift + down * 6 - folded * (20 - down * 14);
       // 按肩膀和趾端建立局部坐标。弯曲只影响轮廓中段，腕部没有独立描边。
 
       if (catPose) {
@@ -1584,8 +1598,8 @@ export function DesktopPetCanvasRenderer({
                   : l
                     ? -55
                     : -56) * scaleY;
-        const sx = 155 + bendX + ax * Math.cos(rad) - ay * Math.sin(rad);
-        const sy = 236 + bendY + ax * Math.sin(rad) + ay * Math.cos(rad);
+        const sx = (l ? -3 : -1) * stretch + 155 + bendX + ax * Math.cos(rad) - ay * Math.sin(rad);
+        const sy = (l ? 3 : 0) * stretch + 236 + bendY + ax * Math.sin(rad) + ay * Math.cos(rad);
         // 收拢自然垂放的位置；触键和触鼠仍须落在物理输入目标上。
         const inset = catPose
           ? (l ? (wristRest[0] - 112) * (1 - reach) : wristRest[1] - 212) *
@@ -1626,7 +1640,8 @@ export function DesktopPetCanvasRenderer({
               : gesture,
             catPose?.pat,
             reach,
-            dengpao ? 170 : ginger ? 174 : undefined
+            dengpao ? 170 : ginger ? 174 : undefined,
+            l ? stretch : 0
           );
           if (ginger || dengpao || character === 'calico') {
             // 条纹方向取肩到腕的局部向量，腕端保持袜色；折腕时限制最小渐变跨度。

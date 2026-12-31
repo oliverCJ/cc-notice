@@ -53,7 +53,8 @@ test('花卷预览和桌面同屏时各自使用独立的渐变、裁切和动�
   }
   expect(ginger.querySelector('[data-part=loaf]')).toHaveAttribute('visibility', 'hidden');
   const rings = ginger.querySelector('[data-part=tail] use[stroke-dasharray]')!;
-  expect(rings).toHaveAttribute('stroke', '#ab5329');
+  expect(rings).toHaveAttribute('stroke', '#603319');
+  expect(ginger.querySelector('[data-part=gingerTip]')).toHaveAttribute('stroke', '#4d352a');
   expect(rings.getAttribute('href')).toBe(
     ginger.querySelector('[data-part=tail] use')!.getAttribute('href')
   );

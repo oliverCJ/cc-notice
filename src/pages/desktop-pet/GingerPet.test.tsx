@@ -1,3 +1,5 @@
+import { previewSession } from './petPreview';
+import { coatOptions } from './petCoat';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { PetAppearance } from './PetAppearance';
@@ -15,20 +17,27 @@ afterEach(() => {
   for (const key of [character, panda, ginger]) localStorage.removeItem(key);
 });
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
-test('年糕同一角色两种毛色，独立于小熊猫，切换和重载保留选色', () => {
+test('橘子同一角色三种毛色，独立于小熊猫，切换和重载保留选色', () => {
   localStorage.setItem(panda, 'blueberry');
   localStorage.setItem(ginger, 'bad');
   const { unmount } = render(<PetAppearance />);
   click(/橘猫/);
-  expect(screen.queryByRole('button', { name: '橘白' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.queryByRole('button', { name: '金渐层' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.queryByText('蓝莓')).toBeNull();
   const body = screen
     .getByTestId('desktop-pet-canvas-renderer')
     .querySelector('[data-testid=desktop-pet-canvas-body]')!;
-  const bib = document.querySelector('[data-part=gingerChest]')!;
-  expect(bib.getAttribute('fill')).toContain('ivory');
+  const stage = screen.getByTestId('desktop-pet-canvas-renderer');
+  const wrist = stage.querySelector('[data-part=leftArm]');
+  const tip = stage.querySelector('[data-part=gingerTip]');
+  expect(coatOptions('ginger')).toEqual(['golden', 'orangeWhite', 'orangeTabby']);
+  expect(tip).toHaveAttribute('stroke', '#4d352a');
+  expect(stage.querySelectorAll('[data-part=muzzle] path[stroke^="url"]')).toHaveLength(2);
+  click('橘白');
+  expect(tip).toHaveAttribute('stroke', '#fff1d7');
   click('全橘');
-  expect(bib.getAttribute('fill')).toContain('chest');
+  expect(tip).toHaveAttribute('stroke', '#91431f');
+  expect(stage.querySelector('[data-part=leftArm]')).toBe(wrist);
   expect(
     screen
       .getByTestId('desktop-pet-canvas-renderer')
@@ -51,6 +60,9 @@ test('年糕同一角色两种毛色，独立于小熊猫，切换和重载保�
     'aria-pressed',
     'true'
   );
+  expect(screen.getByRole('button', { name: /Juzi/ })).toHaveAttribute('aria-pressed', 'true');
+  click('Golden shaded');
+  expect(localStorage.getItem(ginger)).toBe('golden');
   click('Orange & white');
   expect(localStorage.getItem(panda)).toBe('matcha');
 });
@@ -79,12 +91,18 @@ test('桌面换色同步同页动作预览，外部改色和重置也生效', ()
   act(() => {
     window.dispatchEvent(new StorageEvent('storage', { key: ginger }));
   });
+  check('golden');
+  fireEvent.contextMenu(screen.getByTestId('desktop-pet-window'));
+  click('橘白');
   check('orangeWhite');
+  fireEvent.contextMenu(screen.getByTestId('desktop-pet-window'));
+  click('金渐层');
+  check('golden');
   const ids = Array.from(container.querySelectorAll('svg [id]'), (n) => n.id);
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test('年糕换色时前爪仍在脸下，挥手时肉垫露在脸颊外', () => {
+test('橘子换色时前爪仍在脸下，挥手时肉垫露在脸颊外', () => {
   localStorage.setItem(character, 'ginger');
   vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   const { container, unmount } = render(<PetAppearance />);
@@ -114,8 +132,8 @@ test('年糕换色时前爪仍在脸下，挥手时肉垫露在脸颊外', () =>
   }
 });
 
-test.each(['orangeWhite', 'orangeTabby'])(
-  '年糕 %s 持续空闲时双爪仍搭在键盘边，肩腕不挤在一起',
+test.each(['golden', 'orangeWhite', 'orangeTabby'])(
+  '橘子 %s 持续空闲时双爪仍搭在键盘边，肩腕不挤在一起',
   (coat) => {
     localStorage.setItem(character, 'ginger');
     localStorage.setItem(ginger, coat);
@@ -162,7 +180,7 @@ test.each(['orangeWhite', 'orangeTabby'])(
   }
 );
 
-test('年糕连续摇尾时尾尖留在画布内', () => {
+test('橘子连续摇尾时尾尖留在画布内', () => {
   localStorage.setItem(character, 'ginger');
   vi.useFakeTimers({ toFake: ['performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
   const { container, unmount } = render(
@@ -182,6 +200,50 @@ test('年糕连续摇尾时尾尖留在画布内', () => {
       edge = Math.max(edge, 214 + 63 * Math.cos(angle) + 120 * Math.sin(angle) + 16);
     }
     expect(edge).toBeLessThan(320);
+  } finally {
+    unmount();
+    vi.useRealTimers();
+  }
+});
+
+test('默认橘子伸向鼠标时对侧收爪，转回键盘恢复原腕距', () => {
+  localStorage.setItem(character, 'ginger');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  const studio = previewSession({ id: 2, kind: 'life', name: 'idle' });
+  const { container, unmount } = render(
+    <DesktopPetCanvasRenderer studio={studio} preview runtime={createDesktopPetRuntime()} />
+  );
+  const points = (part: string, key = 'transform') =>
+    container
+      .querySelector(`[data-part=${part}]`)!
+      .getAttribute(key)!
+      .match(/-?[\d.]+/g)!
+      .map(Number);
+  try {
+    expect(container.firstElementChild).toHaveAttribute('data-coat', 'golden');
+    for (let i = 0; i < 80; i++) {
+      studio.pointer(-0.7, 0.42);
+      vi.advanceTimersByTime(16);
+    }
+    const [x, y] = points('left');
+    expect(112 + x).toBeCloseTo(30, 0);
+    expect(222 + y).toBeCloseTo(231, 0);
+    expect(points('right')[0]).toBeCloseTo(-16, 0);
+    expect(points('right')[1]).toBeCloseTo(-4, 0);
+    const v = points('leftArm', 'd');
+    expect(Math.hypot(v[0] - v[6], v[1] - v[7])).toBeGreaterThan(38);
+    studio.leave();
+    vi.advanceTimersByTime(1200);
+    expect(points('left')[0]).toBeCloseTo(6, 0);
+    expect(points('right')[0]).toBeCloseTo(-10, 0);
   } finally {
     unmount();
     vi.useRealTimers();

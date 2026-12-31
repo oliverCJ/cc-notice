@@ -7,7 +7,9 @@ import type { Character } from './characters';
 const gingerKey = 'cc-notice.pet.coat.ginger';
 const dengpaoKey = 'cc-notice.pet.coat.dengpao';
 const changeEvent = 'pet-coat';
-const gingerCoats = ['orangeWhite', 'orangeTabby'] as const;
+// 存储缺失或无效时与静态头像、动态画布共用第一个选项，不改写旧偏好。
+const gingerCoats = ['golden', 'orangeWhite', 'orangeTabby'] as const;
+export const defaultGingerCoat = gingerCoats[0];
 export type GingerCoat = (typeof gingerCoats)[number];
 const dengpaoCoats = ['lynx', 'bicolor'] as const;
 export type DengpaoCoat = (typeof dengpaoCoats)[number];
@@ -16,7 +18,7 @@ export function isDengpaoCoat(value: string | null): value is DengpaoCoat {
   return value === 'lynx' || value === 'bicolor';
 }
 export function isGingerCoat(value: string | null): value is GingerCoat {
-  return value === 'orangeWhite' || value === 'orangeTabby';
+  return gingerCoats.some((coat) => coat === value);
 }
 const pandaCoats = Object.keys(coats) as Coat[];
 export function coatOptions(character: Character): readonly PetCoat[] {

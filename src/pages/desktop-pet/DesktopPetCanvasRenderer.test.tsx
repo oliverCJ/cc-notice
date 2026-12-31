@@ -1036,53 +1036,69 @@ test('花卷触鼠时肩根留在外侧，腕部跟随鼠标', () => {
   }
 });
 
-test('花卷预设休息也按屈肘、落胸顺序运动，退出时回到原位', () => {
-  const key = 'cc-notice.pet.character',
-    old = localStorage.getItem(key);
-  localStorage.setItem(key, 'calico');
-  vi.useFakeTimers({
-    toFake: [
-      'performance',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  });
-  listenMock.mockReset().mockResolvedValue(vi.fn());
-  const state = createDesktopPetRuntime();
-  const { container, rerender, unmount } = render(
-    <DesktopPetCanvasRenderer runtime={state} reaction={{ action: 'rest', expression: 'sleepy' }} />
-  );
-  const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
-  try {
-    vi.advanceTimersByTime(400);
-    const first = part('leftArm').getAttribute('d');
-    vi.advanceTimersByTime(1000);
-    expect(part('leftArm').getAttribute('d')).not.toBe(first);
-    expect(part('loaf')).toHaveAttribute('opacity', '1');
-    expect(part('chestTuft').getAttribute('d')).toContain('Q');
-    rerender(<DesktopPetCanvasRenderer runtime={state} />);
-    vi.advanceTimersByTime(900);
-    expect(part('loaf')).toHaveAttribute('opacity', '0');
-    rerender(
-      <DesktopPetCanvasRenderer runtime={state} reaction={{ action: 'pat', expression: 'love' }} />
+test.each(['calico', 'doudou', 'ginger'])(
+  '%s 预设休息按屈肘、落胸顺序运动，退出时回到原位',
+  (pet) => {
+    const key = 'cc-notice.pet.character',
+      old = localStorage.getItem(key);
+    localStorage.setItem(key, pet);
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    const state = createDesktopPetRuntime();
+    const { container, rerender, unmount } = render(
+      <DesktopPetCanvasRenderer
+        runtime={state}
+        reaction={{ action: 'rest', expression: 'sleepy' }}
+      />
     );
-    vi.advanceTimersByTime(720);
-    expect(part('pawInFront')).toHaveAttribute('display', 'inline');
-    const clip = part('wristClip');
-    const [, cy, scale] = clip
-      .getAttribute('transform')!
-      .match(/-?[\d.]+/g)!
-      .map(Number);
-    expect(cy + Number(clip.getAttribute('r')) * scale).toBeGreaterThan(185);
-  } finally {
-    unmount();
-    vi.useRealTimers();
-    if (old === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, old);
+    const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+    try {
+      expect(part('restFur')).toHaveAttribute('opacity', '0');
+      vi.advanceTimersByTime(400);
+      const first = part('leftArm').getAttribute('d');
+      vi.advanceTimersByTime(370);
+      const opacity = Number(part('restFur').getAttribute('opacity'));
+      expect(opacity).toBeGreaterThan(0);
+      expect(opacity).toBeLessThan(1);
+      vi.advanceTimersByTime(630);
+      expect(part('restFur')).toHaveAttribute('opacity', '1');
+      expect(part('leftArm').getAttribute('d')).not.toBe(first);
+      expect(part('loaf')).toHaveAttribute('opacity', '1');
+      expect(part('chestTuft').getAttribute('d')).toContain('Q');
+      rerender(<DesktopPetCanvasRenderer runtime={state} />);
+      vi.advanceTimersByTime(900);
+      expect(part('loaf')).toHaveAttribute('opacity', '0');
+      expect(part('restFur')).toHaveAttribute('opacity', '0');
+      rerender(
+        <DesktopPetCanvasRenderer
+          runtime={state}
+          reaction={{ action: 'pat', expression: 'love' }}
+        />
+      );
+      vi.advanceTimersByTime(720);
+      expect(part('pawInFront')).toHaveAttribute('display', 'inline');
+      const clip = part('wristClip');
+      const [, cy, scale] = clip
+        .getAttribute('transform')!
+        .match(/-?[\d.]+/g)!
+        .map(Number);
+      expect(cy + Number(clip.getAttribute('r')) * scale).toBeGreaterThan(185);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
   }
-});
+);
 
 test('bubble does not rescale the stage', () => {
   const state = createDesktopPetRuntime();
@@ -1421,8 +1437,8 @@ test.each([
   }
 });
 
-test.each(['orangeWhite', 'orangeTabby'] as const)(
-  '年糕 %s 揣爪、睡醒和通知接管不残留胸毛与掌心',
+test.each(['golden', 'orangeWhite', 'orangeTabby'] as const)(
+  '橘子 %s 揣爪、睡醒和通知接管不残留胸毛与掌心',
   (coat) => {
     const key = 'cc-notice.pet.character',
       old = localStorage.getItem(key);

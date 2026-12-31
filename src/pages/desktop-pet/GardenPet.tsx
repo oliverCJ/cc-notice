@@ -1,14 +1,14 @@
 import type { CalicoChoice } from '@/domain/calicoPattern';
 import { CalicoPet } from './CalicoPet';
 import { GingerPet } from './GingerPet';
-import type { GingerCoat } from './petCoat';
+import { defaultGingerCoat, type GingerCoat } from './petCoat';
 
 export function GardenPet({
   breed,
   calico,
   shoulder,
   body,
-  coat = 'orangeWhite',
+  coat = defaultGingerCoat,
 }: {
   shoulder?: boolean;
   breed: 'calico' | 'ginger';

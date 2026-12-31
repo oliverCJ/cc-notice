@@ -65,7 +65,7 @@ test('精选和随机共用骨架，胸腹换色不重置脸、尾巴与动作',
   );
   const { container, rerender } = render(view('native'));
   const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
-  const originals = ['head', 'mouth', 'tail', 'left', 'right', 'chestTuft'].map(part);
+  const originals = ['head', 'mouth', 'tail', 'left', 'right', 'chestTuft', 'restFur'].map(part);
   const action = container.firstElementChild!.getAttribute('data-action');
   for (const coat of [...calicoPresets, code(284622)]) {
     rerender(view(coat));
@@ -75,14 +75,18 @@ test('精选和随机共用骨架，胸腹换色不重置脸、尾巴与动作',
   }
   const head = part('head').innerHTML,
     tail = part('tail').innerHTML;
-  const colors = new Set();
+  const colors = new Set(),
+    restColors = new Set();
   for (let i = 0; i < 5; i++) {
     rerender(view(code(284622 + i * 1000000)));
     expect(part('head').innerHTML).toBe(head);
     expect(part('tail').innerHTML).toBe(tail);
+    restColors.add(container.querySelector('[id$=restMilk] stop')?.getAttribute('stop-color'));
     colors.add(container.querySelector('linearGradient[id$="chest"]')!.innerHTML);
   }
   expect(colors.size).toBe(5);
+  expect(restColors.size).toBe(5);
+  expect(restColors.has('#504d58')).toBe(true);
 });
 
 test('墨黑胸腹的肩部过渡不是白斑，雪肩闭眼线不被白毛吞没', () => {

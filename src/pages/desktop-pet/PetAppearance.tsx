@@ -23,6 +23,7 @@ function swatch(value: PetCoat) {
     return value === 'lynx'
       ? 'linear-gradient(135deg,#725849 50%,#dfc9ad 50%)'
       : 'linear-gradient(135deg,#453b43 50%,#fffaf1 50%)';
+  if (value === 'golden') return 'linear-gradient(135deg,#885532,#e4ac66 48%,#fff1d8)';
   if (isGingerCoat(value))
     return value === 'orangeWhite' ? 'linear-gradient(135deg,#eb9949 50%,#fff5dc 50%)' : '#e48d38';
   if (isCalico(value)) return 'linear-gradient(120deg,#443538 33%,#fff6e5 33% 66%,#db8548 66%)';
@@ -42,7 +43,10 @@ export function CoatPicker({
   const t = useI18n();
   if (portraits)
     return (
-      <div aria-label={t('pet.colors')} className="grid grid-cols-2 gap-3">
+      <div
+        aria-label={t('pet.colors')}
+        className={character === 'ginger' ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-2 gap-3'}
+      >
         {coatOptions(character).map((value) => (
           <button
             key={value}

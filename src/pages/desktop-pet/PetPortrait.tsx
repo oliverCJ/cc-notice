@@ -5,7 +5,7 @@ import { GingerPet } from './GingerPet';
 import { DoudouPet } from './DoudouPet';
 import { DengpaoPet } from './DengpaoPet';
 import { isCalico } from '@/domain/calicoPattern';
-import { isGingerCoat, isDengpaoCoat, type PetCoat } from './petCoat';
+import { defaultGingerCoat, isGingerCoat, isDengpaoCoat, type PetCoat } from './petCoat';
 import type { Character } from './characters';
 // 头像只用静态造型，不创建动画时钟，也不注册输入监听。
 export const PetPortrait = memo(function PetPortrait({
@@ -29,7 +29,7 @@ export const PetPortrait = memo(function PetPortrait({
       ) : character === 'doudou' ? (
         <DoudouPet body={null} />
       ) : character === 'ginger' ? (
-        <GingerPet body={null} coat={isGingerCoat(coat) ? coat : 'orangeWhite'} />
+        <GingerPet body={null} coat={isGingerCoat(coat) ? coat : defaultGingerCoat} />
       ) : character === 'dengpao' ? (
         <DengpaoPet body={null} coat={isDengpaoCoat(coat) ? coat : 'lynx'} />
       ) : (

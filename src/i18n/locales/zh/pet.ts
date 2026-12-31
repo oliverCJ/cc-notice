@@ -252,7 +252,7 @@ export const pet = {
     corgi: '麦麦',
     yellowDog: '阿黄',
     calico: '花卷',
-    ginger: '年糕',
+    ginger: '橘子',
     doudou: '豆豆',
     dengpao: '灯泡',
   },
@@ -301,6 +301,7 @@ export const pet = {
 
     lynx: '山猫纹',
     bicolor: '双色',
+    golden: '金渐层',
     orangeWhite: '橘白',
     orangeTabby: '全橘',
     maple: '枫糖',
