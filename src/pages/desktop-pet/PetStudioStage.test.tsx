@@ -382,3 +382,53 @@ test.each(['doudou', 'dengpao'])(
     }
   }
 );
+
+test.each([
+  ['calico', '转耳巡视', '尾尖轻弹'],
+  ['ginger', '慢眨舔嘴', '困倦点头'],
+  ['doudou', '探头竖耳', '歪头寻声'],
+  ['dengpao', '羽尾轻扫', '仰头慢眨'],
+  ['panda', '鼻尖嗅闻', '抖耳张望'],
+])('%s 专属自然动作仅在本地播放，可暂停和回正', (id, a, b) => {
+  localStorage.setItem('cc-notice.pet.character', id);
+  const { unmount } = render(<PetAppearance />);
+  tab('互动');
+  expect(panel().getByText('专属小动作')).toBeVisible();
+  for (const name of [a, b]) {
+    click(name);
+    go(900);
+    const head = part('head').getAttribute('transform');
+    expect(head).not.toMatch(/NaN|Infinity/);
+    if (name === '慢眨舔嘴') {
+      go(690);
+      expect(part('tongue')).toHaveAttribute('opacity', '1');
+    }
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    const pose = part('head').getAttribute('transform');
+    go(380);
+    expect(part('head')).toHaveAttribute('transform', pose);
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    go(3400);
+    expect(panel().getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false');
+  }
+  unmount();
+  expect(native.startDesktopPetTestSession).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test('橘子手动巡视保留左右看，独立于自动的慢眨和点头', () => {
+  localStorage.setItem('cc-notice.pet.character', 'ginger');
+  render(<PetAppearance />);
+  tab('互动');
+  click('巡视');
+  const x = () =>
+    Number(
+      part('pupil')
+        .getAttribute('transform')!
+        .match(/-?[\d.]+/g)![0]
+    );
+  go(1100);
+  expect(x()).toBeGreaterThan(2);
+  go(1600);
+  expect(x()).toBeLessThan(-2);
+});

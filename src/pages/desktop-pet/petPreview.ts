@@ -1,3 +1,4 @@
+import { findNatural } from './petNatural';
 import { regions, type Touch } from './petTouch';
 import type { DesktopPetInputEvent } from '@/domain/desktopPetInput';
 import type { MascotIntent, MascotPhase } from '@/domain/mascotEvent';
@@ -105,27 +106,32 @@ function touchPreview(name: (typeof touchDemos)[number], time: number, touch: To
 export function previewSession(cue: PetPreviewCue) {
   const name = cue.name;
   const demo = touchDemos.find((id) => id === name);
-  const total = demo
-    ? demo === 'touchLong'
-      ? 10100
-      : 5700
-    : name === 'sequence'
-      ? 6700
-      : cue.intent
-        ? (cue.intent.durationMs ?? 3000) + 400
-        : ['idle', 'follow', 'try'].includes(name)
-          ? Infinity
-          : name === 'groom'
-            ? 6000
-            : name === 'sleep'
-              ? 5600
-              : 4100;
+  const natural = findNatural(name);
+  const total = natural
+    ? natural.duration + 750
+    : demo
+      ? demo === 'touchLong'
+        ? 10100
+        : 5700
+      : name === 'sequence'
+        ? 6700
+        : cue.intent
+          ? (cue.intent.durationMs ?? 3000) + 400
+          : ['idle', 'follow', 'try'].includes(name)
+            ? Infinity
+            : name === 'groom'
+              ? 6000
+              : name === 'sleep'
+                ? 5600
+                : 4100;
   // 指针频率可能远高于屏幕刷新率，统一在当前帧写入 SVG 前读取一次容器。
   let pointer: { box: HTMLElement; x: number; y: number } | undefined;
   let last = -1,
     zone = 0;
   return {
     offset: offset[name] ?? 0,
+    natural,
+    autoIdle: name === 'idle',
     allowTouch: name === 'idle' || name === 'sleep' || !!demo,
     sampleTouch: demo ? (g: Touch, time: number) => touchPreview(demo, time, g) : undefined,
     groomTiming: name === 'groom' ? () => 0 : undefined,

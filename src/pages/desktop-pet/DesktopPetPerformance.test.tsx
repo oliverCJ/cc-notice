@@ -105,3 +105,73 @@ test('花卷连续换色不重启时钟或积累输入订阅与 SVG 节点', asy
   }
   expect(stop).toHaveBeenCalledTimes(1);
 });
+
+test('橘子真实空闲出现舔嘴，打字取消舌尖，不会在停键时补播', () => {
+  const key = 'cc-notice.pet.character',
+    old = localStorage.getItem(key);
+  localStorage.setItem(key, 'ginger');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  input.mockReset().mockResolvedValue(vi.fn());
+  const rand = vi.spyOn(Math, 'random').mockReturnValue(0);
+  const v = render(<DesktopPetCanvasRenderer runtime={createDesktopPetRuntime()} />);
+  try {
+    const tongue = v.container.querySelector('[data-part=tongue]')!;
+    vi.advanceTimersByTime(2160);
+    expect(tongue).toHaveAttribute('opacity', '1');
+    const send = input.mock.calls[0][1];
+    send({ payload: { type: 'keyboard-regions', held: 1, tapped: 1 } });
+    vi.advanceTimersByTime(48);
+    expect(tongue).toHaveAttribute('opacity', '0');
+    send({ payload: { type: 'keyboard-regions', held: 0, tapped: 0 } });
+    vi.advanceTimersByTime(500);
+    expect(tongue).toHaveAttribute('opacity', '0');
+  } finally {
+    v.unmount();
+    rand.mockRestore();
+    vi.useRealTimers();
+    if (old === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, old);
+  }
+});
+
+test('栗栗自然眨眼中开启减少动态不保留被压扁的眼睛', () => {
+  const key = 'cc-notice.pet.character',
+    old = localStorage.getItem(key);
+  localStorage.setItem(key, 'panda');
+  vi.useFakeTimers({
+    toFake: [
+      'performance',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+  input.mockReset().mockResolvedValue(vi.fn());
+  const rand = vi.spyOn(Math, 'random').mockReturnValue(0.25);
+  const runtime = createDesktopPetRuntime(),
+    v = render(<DesktopPetCanvasRenderer runtime={runtime} />);
+  try {
+    const eye = v.container.querySelector('[data-part=openEye]')!;
+    for (let t = 0; t < 11000 && !eye.getAttribute('transform'); t += 16)
+      vi.advanceTimersByTime(16);
+    expect(eye.getAttribute('transform')).toContain('scale');
+    v.rerender(<DesktopPetCanvasRenderer runtime={runtime} reducedMotion />);
+    vi.advanceTimersByTime(120);
+    expect(eye.getAttribute('transform') || '').toBe('');
+  } finally {
+    v.unmount();
+    rand.mockRestore();
+    vi.useRealTimers();
+    if (old === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, old);
+  }
+});

@@ -71,7 +71,15 @@ export function createCalicoMotion(random = Math.random) {
       return { mode: 'watch', progress: (quiet < 10000 ? quiet - 3700 : quiet - 19900) / 3200 };
     return idle;
   }
-  return { step, reset };
+  return {
+    step,
+    reset,
+    get nextGroom() {
+      return nextGroom !== undefined && nextGroom + groomDuration + 500 <= loafAt
+        ? nextGroom
+        : undefined;
+    },
+  };
 }
 
 export function calicoLook({ mode, progress: p }: Frame) {

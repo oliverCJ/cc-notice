@@ -1,3 +1,4 @@
+import { naturalActions, findNatural } from './petNatural';
 import { Switch } from '@/components/ui/switch';
 import { setPetTouch, usePetTouch } from './usePetTouch';
 import { PetRange } from './PetControls';
@@ -52,7 +53,7 @@ export function useStudio(character: Character) {
         ? 'message'
         : reaction
           ? 'action'
-          : life.some((n) => n === name)
+          : life.some((n) => n === name) || findNatural(name)
             ? 'life'
             : 'input',
     }));
@@ -65,6 +66,10 @@ export function useStudio(character: Character) {
   useEffect(() => {
     if (!touchEnabled && touchDemos.some((id) => id === cue.name)) play('idle');
   }, [touchEnabled, cue]);
+  useEffect(() => {
+    if (findNatural(cue.name) && !naturalActions(character).some((a) => a.name === cue.name))
+      play('idle');
+  }, [character, cue]);
   const session = useMemo(() => previewSession(cue), [cue, character]);
   const replay = () => play(cue.name, cue.reaction, cue.intent);
   useEffect(() => {
@@ -342,9 +347,29 @@ export function TouchControls({ studio: s }: { studio: Studio }) {
   );
 }
 export function StudioActions({ studio: s }: { studio: Studio }) {
+  const actions = naturalActions(s.character);
   const t = useI18n();
   return (
     <div className="space-y-4">
+      {actions.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-sm font-semibold">{t('pet.studio.natural')}</h3>
+          <div className="grid grid-cols-2 gap-2">
+            {actions.map(({ name }) => (
+              <button
+                type="button"
+                key={name}
+                disabled={s.reduce}
+                aria-pressed={s.cue.name === name}
+                className={chip + ' disabled:opacity-50'}
+                onClick={() => s.play(name)}
+              >
+                {t('pet.studio.' + name)}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       {[
         life.filter((n) => s.character !== 'panda' || !['groom', 'watch'].includes(n)),
         ['pat', 'wave', 'tilt', 'bounce', 'nod', 'cheer', 'wag', 'sulk', 'call'] as const,

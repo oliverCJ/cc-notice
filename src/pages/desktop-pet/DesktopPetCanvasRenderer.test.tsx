@@ -660,6 +660,7 @@ test('a stationary pointer keeps gaze after paws return, until sleep', () => {
       'clearTimeout',
     ],
   });
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0);
   try {
     listenMock.mockReset().mockResolvedValue(vi.fn());
     const { container, unmount } = render(
@@ -668,7 +669,12 @@ test('a stationary pointer keeps gaze after paws return, until sleep', () => {
     listenMock.mock.calls[0][1]({
       payload: { type: 'pointer-target', normalizedX: -0.9, normalizedY: 0.2 },
     });
-    vi.advanceTimersByTime(6500);
+    // 栗栗嗅闻峰值不能把已锁定的水平视线拉回中心。
+    vi.advanceTimersByTime(3000);
+    expect(container.querySelector('[data-part=pupil]')?.getAttribute('transform')).toMatch(
+      /^translate\(-[45]/
+    );
+    vi.advanceTimersByTime(3500);
     expect(container.querySelector('[data-part=pupil]')?.getAttribute('transform')).toMatch(
       /^translate\(-[45]/
     );
@@ -677,6 +683,7 @@ test('a stationary pointer keeps gaze after paws return, until sleep', () => {
     expect(container.querySelector('[data-part=closedEye]')).toHaveAttribute('opacity', '1');
     unmount();
   } finally {
+    random.mockRestore();
     vi.useRealTimers();
   }
 });

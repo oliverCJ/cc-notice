@@ -1,3 +1,4 @@
+import { createNatural, naturalActions, sampleNatural, stillNatural } from './petNatural';
 import { usePetTouch } from './usePetTouch';
 import { Touch, isTouchPet } from './petTouch';
 import { geometry } from './petTouchGeometry';
@@ -423,6 +424,13 @@ export function DesktopPetCanvasRenderer({
       { x: 0, y: 0, lit: '' },
       { x: 0, y: 0, lit: '' },
     ];
+    const natural = createNatural(character);
+    const autoIdle = (!preview || studio?.autoIdle === true) && isTouchPet(character);
+    const demoAction =
+      studio?.natural && naturalActions(character).find((a) => a.name === studio.natural?.name);
+    let lagEar = 0,
+      lagTail = 0,
+      lagShoulder = 0;
     const catMotion = cat ? createCalicoMotion(studio?.groomTiming) : null;
     const catMouth = cat
       ? createCatMouth(dengpao ? 119 : ginger ? 123 : doudou ? lipY : 124)
@@ -441,8 +449,14 @@ export function DesktopPetCanvasRenderer({
     let catAction: PetReaction['action'] = 'auto',
       catActionAt = 0;
     const resetCatMotion = () => {
+      natural.reset();
+      lagEar = lagTail = lagShoulder = 0;
       catMouth?.(attr, 'neutral', 0, true);
-      if (!catMotion) return;
+      if (!catMotion) {
+        // 栗栗复用眼睛节点；眨眼时切换减少动态或隐藏不能留下缩放。
+        move('openEye', '');
+        return;
+      }
       catMotion.reset();
       if (doudou) {
         lookUp = attention = 0;
@@ -470,7 +484,7 @@ export function DesktopPetCanvasRenderer({
       shoulderX = 0,
       shoulderY = 0,
       focusUntil = -Infinity,
-      tailPhase = 0,
+      tailPhase = autoIdle ? natural.phase / 730 : 0,
       lean = 0,
       rest = 0,
       phaseAt = start,
@@ -705,6 +719,31 @@ export function DesktopPetCanvasRenderer({
       });
       // 无猫科动作的模型以自身实际俯身量提供同样的姿态输入。
       const naturalSleep = sleep;
+      // 自然巡视由独立节奏取代；保留豆豆的第一次仰望和手动巡视预览。
+      if (autoIdle && life?.mode === 'watch' && !(doudou && quiet < 7000))
+        life = { mode: 'idle', progress: 0 };
+      const unavailable =
+        still ||
+        sleep ||
+        managed ||
+        engaged ||
+        clicked ||
+        scrolling ||
+        closing ||
+        localHover ||
+        mouse ||
+        onKeys ||
+        !!drag.current ||
+        (!!life && life.mode !== 'idle');
+      const spontaneous = autoIdle
+        ? natural.step(quiet, unavailable, catMotion?.nextGroom)
+        : stillNatural;
+      const micro =
+        demoAction && studio && !unavailable
+          ? sampleNatural(demoAction, studio.elapsed - 290, 1)
+          : spontaneous.pose;
+      // 即使爪子已离开鼠标，静止指针仍然是有效的注视目标。
+      if (!look && (micro.x || micro.y)) look = { x: micro.x, y: micro.y };
       const restingBody = catMotion ? 0 : smoothStep((quiet - 26200) / 2700);
       const situation: PetSituation = {
         cat: character,
@@ -1036,7 +1075,11 @@ export function DesktopPetCanvasRenderer({
       const waiting = phase === 'waiting' || phase === 'asking';
       const thought = phase === 'thinking' || phase === 'queued';
       const working = phase === 'tool' && !mouse && !typing && !happy;
-      const pulse = still ? 0 : Math.sin(t / 520);
+      const pulse = still
+        ? 0
+        : autoIdle
+          ? Math.sin((t + natural.phase) / natural.breath)
+          : Math.sin(t / 520);
       reach += ((mouse && !waking && !still ? 1 : 0) - reach) * blend;
       rest +=
         ((((sleep && !restingCat) || sad || pose === 'pat' || pose === 'rest') &&
@@ -1177,8 +1220,31 @@ export function DesktopPetCanvasRenderer({
         bodyLook * 4 +
         chestTurn;
       const squat = catPose?.squat ?? 0;
+      // 局部滞后只作用于姿态，不移动腕点目标，也不参与输入和提醒的判定。
+      const inert =
+        !still &&
+        !managed &&
+        !sleep &&
+        !restingCat &&
+        !waking &&
+        !grooming &&
+        !touch.active &&
+        !closing &&
+        (autoIdle || !!studio) &&
+        (!engaged || pose === 'bounce' || pose === 'cheer');
+      const damp = (v: number, target: number, ms: number) =>
+        inert ? v + (target - v) * (1 - Math.exp(-dt / ms)) : target;
+      lagShoulder = damp(lagShoulder, bodyAngle, 110);
+      const landing =
+        inert && pose === 'bounce' && catMotion
+          ? Math.sin(
+              Math.PI * Math.max(0, Math.min(1, (((now - catActionAt) % 1450) - 680) / 320))
+            ) ** 2
+          : 0;
       const scaleX = 1 + touch.belly * 0.046 + 0.12 * down + nod * 0.025 + 0.065 * squat;
       const scaleY =
+        micro.breath -
+        landing * 0.032 +
         touch.chest * 0.062 -
         touch.belly * 0.036 +
         1 -
@@ -1194,7 +1260,13 @@ export function DesktopPetCanvasRenderer({
           ` translate(155 236) rotate(${round(bodyAngle)}) scale(${scaleX.toFixed(3)} ${scaleY.toFixed(3)}) translate(-155 -236)`
       );
       const tilt =
-        (bodyAngle - chestTurn) * 0.65 + headAccent + lean + neckX * 5 + (neckX - shoulderX) * 3;
+        micro.tilt +
+        Math.max(-3, Math.min(3, (lagShoulder - bodyAngle) * 0.45)) +
+        (bodyAngle - chestTurn) * 0.65 +
+        headAccent +
+        lean +
+        neckX * 5 +
+        (neckX - shoulderX) * 3;
       if (compact) {
         // 麦麦的下巴位于 (155,130)，随躯干底部支点一起变换，再小幅转头。
         const rad = (bodyAngle * Math.PI) / 180;
@@ -1211,15 +1283,18 @@ export function DesktopPetCanvasRenderer({
           emphasis * 5;
         move(
           'head',
-          xy(collarX + neckX * 2.5, collarY + lift + neckY * 3 - (looking ? cue.lift : 0)) +
-            ` rotate(${round(tilt - neckX * 3)} 155 130)`
+          xy(
+            collarX + neckX * 2.5 + micro.dx,
+            collarY + lift + micro.dy + landing * 2 + neckY * 3 - (looking ? cue.lift : 0)
+          ) + ` rotate(${round(tilt - neckX * 3)} 155 130)`
         );
       } else {
         move(
           'head',
           xy(
-            neckX * 11 - 15 * patAmount - 12 * reach,
-            bob -
+            neckX * 11 - 15 * patAmount - 12 * reach + micro.dx,
+            bob +
+              micro.dy -
               (looking ? cue.lift : 0) +
               neckY * 10 +
               patAmount * 22 +
@@ -1263,7 +1338,13 @@ export function DesktopPetCanvasRenderer({
         xy(-cx, -cy);
       move('face', xy(yaw * (compact ? 11 : 14), pitch * (compact ? 8 : 10)) + plane);
       move('markings', xy(yaw * (compact ? 7 : 10), pitch * 5) + plane);
-      move('muzzle', xy(yaw * (cat ? 4 : 6), pitch * (cat ? 3 : 4)));
+      move(
+        'muzzle',
+        xy(yaw * (cat ? 4 : 6), pitch * (cat ? 3 : 4) - micro.sniff * 2.6) +
+          (micro.sniff
+            ? ` translate(150 150) scale(${round(1 + 0.055 * micro.sniff)}) translate(-150 -150)`
+            : '')
+      );
       for (const side of [-1, 1]) {
         const far = side * yaw;
         const width =
@@ -1278,7 +1359,9 @@ export function DesktopPetCanvasRenderer({
         'pupil',
         xy((gaze.x + touch.glance * 0.87) * (dengpao ? 3.8 : 5.6), gaze.y * (dengpao ? 2.8 : 5))
       );
-      const flick = still ? 0 : Math.pow(Math.max(0, Math.sin(t / 630)), 16) * 10;
+      lagEar = damp(lagEar, tilt, 108);
+      const flick =
+        still || autoIdle || demoAction ? 0 : Math.pow(Math.max(0, Math.sin(t / 630)), 16) * 10;
       const earX = compact ? 100 : 80,
         earY = compact ? 67 : 110;
       for (const side of [-1, 1]) {
@@ -1286,6 +1369,8 @@ export function DesktopPetCanvasRenderer({
         const depth = side * yaw;
         const angle =
           (catPose?.ears ?? 0) +
+          (side < 0 ? micro.earL : micro.earR) +
+          side * Math.max(-6, Math.min(6, (lagEar - tilt) * 0.92)) +
           cue.ear +
           touch.ear(side) +
           (side < 0 ? 1 : 0.62) * flick +
@@ -1299,12 +1384,15 @@ export function DesktopPetCanvasRenderer({
             xy(-earX, -earY)
         );
       }
+      const tailGoal = micro.tail + (catPose?.tail ?? 0);
+      lagTail = damp(lagTail, tailGoal, 157);
+      const tailFollow = micro.tail + 0.42 * (lagTail - tailGoal);
       if (doudou && catPose) {
         paintDoudou(
           attr,
           lookUp,
           attention,
-          still ? 0 : catPose.tail + Math.sin(tailPhase) * 2 + touch.tailSwing * 2
+          still ? 0 : tailFollow + catPose.tail + Math.sin(tailPhase) * 2 + touch.tailSwing * 2
         );
       } else {
         const rotation = still
@@ -1318,10 +1406,15 @@ export function DesktopPetCanvasRenderer({
         const angle = ginger ? rotation * 0.84 : rotation - rest * 5;
         move(
           'tail',
-          `rotate(${round(angle + touch.tailSwing + (character === 'panda' && !still && !sleep ? touch.level * 7 * Math.sin(now / 165) : 0))} 214 220)`
+          `rotate(${round(angle + tailFollow + touch.tailSwing + (character === 'panda' && !still && !sleep ? touch.level * 7 * Math.sin(now / 165) : 0))} 214 220)`
         );
       }
-      const blink = !still && !dengpao && ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
+      const blink =
+        (!autoIdle || engaged) &&
+        !demoAction &&
+        !still &&
+        !dengpao &&
+        ((t % 4760 < 145 && t > 200) || t % 8230 > 8030);
       if (ginger && gesture) {
         // 环纹与尾尖跟随同一条尾巴，趴卧时沿身体右侧放下，给睡眠气泡留出空间。
         const f = gesture.fold;
@@ -1333,9 +1426,8 @@ export function DesktopPetCanvasRenderer({
         move('gingerTip', xy(10 * f, 61 * f));
       }
       // 慢眨眼只收眼睑，不重置跟随中的瞳孔或嘴部表情。
-      const slowTime = (t % 6200) - 4760;
-      const slowBlink =
-        dengpao && !still && !sleep && !waking && !grooming && slowTime >= 0 && slowTime < 660;
+      const slowTime = autoIdle ? quiet - 4760 : (t % 6200) - 4760;
+      const slowBlink = dengpao && !demoAction && !unavailable && slowTime >= 0 && slowTime < 660;
       if (dengpao && gesture && catPose) {
         const f = gesture.fold;
         const lid = slowBlink
@@ -1401,13 +1493,18 @@ export function DesktopPetCanvasRenderer({
         closed = eyeOpening < 0.09;
         if (dengpao) move('slowLid', '');
       }
-      if (touchedEyes && !touchEyes && !receiving) {
+      const idleLid = micro.lid > 0 && !slowBlink && !receiving && !touchEyes;
+      if (idleLid) {
+        eyeOpening = 1 - micro.lid;
+        closed = eyeOpening < 0.12;
+      }
+      if (touchedEyes && !touchEyes && !idleLid && !receiving) {
         if (catMotion) attr('lidOpening', 'd', 'M-28 -24H28V22H-28Z');
         else move('openEye', '');
       }
-      touchedEyes = touchEyes;
-      if (managed || touchEyes) {
-        if ((receiving || touchEyes) && catMotion) {
+      touchedEyes = touchEyes || idleLid;
+      if (managed || touchedEyes) {
+        if ((receiving || touchedEyes) && catMotion) {
           const h = eyeOpening;
           const top = 3 - 27 * h,
             bottom = 4 + 18 * h;
@@ -1419,12 +1516,17 @@ export function DesktopPetCanvasRenderer({
         } else if (!catMotion)
           move(
             'openEye',
-            (receiving || touchEyes) && eyeOpening < 1
+            (receiving || touchedEyes) && eyeOpening < 1
               ? `scale(1 ${Math.max(0.045, eyeOpening)})`
               : ''
           );
       }
 
+      if (ginger && micro.lick > 0) {
+        show('tongue', true);
+        attr('tongue', 'visibility', 'visible');
+        move('tongue', `translate(0 123) scale(1 ${round(0.59 * micro.lick)}) translate(0 -123)`);
+      }
       expression('openEye', !closed, true);
       expression('closedEye', closed);
       expression('brow', face === 'worried' || face === 'curious');
