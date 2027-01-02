@@ -125,6 +125,7 @@ test('花卷图鉴的精选、随机、收藏和找回同步规则预览且不�
   expect(screen.queryByText('三花图鉴')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /三花彩狸/ }));
   expect(screen.getByText('三花图鉴')).toBeVisible();
+  click('三花图鉴');
   click('墨鼻杏焰');
   const check = (coat: string) =>
     expect(container.querySelectorAll(`[data-coat="${coat}"]`)).toHaveLength(2);

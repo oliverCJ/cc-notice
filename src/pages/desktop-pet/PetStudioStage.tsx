@@ -109,6 +109,7 @@ export function useStudio(character: Character) {
 }
 type Studio = ReturnType<typeof useStudio>;
 export function PetStudioStage({
+  focus = false,
   studio: s,
   coat,
   touch,
@@ -116,6 +117,7 @@ export function PetStudioStage({
   studio: Studio;
   coat: PetCoat;
   touch: PetReaction;
+  focus?: boolean;
 }) {
   const t = useI18n(),
     [bg, tint] = useState(0),
@@ -134,7 +136,8 @@ export function PetStudioStage({
       >
         <div
           className={
-            'relative flex min-h-0 flex-1 flex-col items-center justify-center ' + backgrounds[bg]
+            'relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden ' +
+            backgrounds[bg]
           }
           style={{ containerType: 'size' }}
           onPointerMove={(e) => {
@@ -171,18 +174,33 @@ export function PetStudioStage({
             </div>
           </div>
           <div
-            className="relative top-5 aspect-[320/368] cursor-pointer"
-            style={{ width: `min(96%,calc(${0.86 * s.zoom}cqh - 40px))` }}
+            className={
+              focus
+                ? 'relative top-5 aspect-[222/192] cursor-pointer'
+                : 'relative top-5 aspect-[320/368] cursor-pointer'
+            }
+            style={{
+              width: focus
+                ? `calc(min(95%, 111cqh - 60px) * ${s.zoom / 100})`
+                : `min(96%,calc(${0.86 * s.zoom}cqh - 40px))`,
+            }}
             onClick={(e) => {
               const b = e.currentTarget.getBoundingClientRect(),
                 y = (e.clientY - b.top) / b.height;
-              if (y > 0.79) s.play('device');
+              if (focus) s.play('pat', { action: 'pat', expression: 'love' });
+              else if (y > 0.79) s.play('device');
               else if (y < 0.58) s.play('pat', { action: 'pat', expression: 'love' });
               else s.play(touch.action, touch);
             }}
           >
             <div className="size-full">
-              <StudioRenderer key={cue.id + ':' + s.character} studio={s} coat={coat} bar={bar} />
+              <StudioRenderer
+                focus={focus}
+                key={cue.id + ':' + s.character}
+                studio={s}
+                coat={coat}
+                bar={bar}
+              />
             </div>
           </div>
         </div>
@@ -276,6 +294,7 @@ export function PetStudioStage({
   );
 }
 function StudioRenderer({
+  focus,
   studio,
   coat,
   bar,
@@ -283,6 +302,7 @@ function StudioRenderer({
   studio: Studio;
   coat: PetCoat;
   bar: React.RefObject<HTMLProgressElement>;
+  focus: boolean;
 }) {
   const [step, setStep] = useState(0);
   const t = useI18n();
@@ -300,6 +320,7 @@ function StudioRenderer({
     <DesktopPetCanvasRenderer
       runtime={runtime}
       studio={session}
+      facePreview={focus}
       preview
       reducedMotion={studio.reduce}
       reaction={cue.reaction}

@@ -68,6 +68,7 @@ type Props = {
   preview?: boolean;
   reducedMotion?: boolean;
   forceDrawError?: boolean;
+  facePreview?: boolean;
   onStatus?: (status: CanvasRendererStatus, payload: Record<string, unknown>) => void;
   onHitRegion?: (region: 'model-body' | 'transparent') => void;
   onDragStart?: () => void;
@@ -81,6 +82,7 @@ export function DesktopPetCanvasRenderer({
   reaction,
   reducedMotion = false,
   forceDrawError = false,
+  facePreview = false,
   onStatus,
   onHitRegion,
   onDragStart,
@@ -106,6 +108,10 @@ export function DesktopPetCanvasRenderer({
 
   const [rendererState, setRendererState] = useState<'ready' | 'degraded'>('ready');
   const rootRef = useRef<HTMLDivElement>(null);
+  // 面部特写只改变工作台视口，保持当前帧、眼神和已绑定的动画节点。
+  const closeup = !!studio && facePreview;
+  const focusing = useRef(closeup);
+  focusing.current = closeup;
   const body = useRef<SVGPathElement>(null);
   const scene = useRef<SVGGElement>(null);
   const click = useRef({ left: -Infinity, right: -Infinity });
@@ -701,6 +707,7 @@ export function DesktopPetCanvasRenderer({
         mouse = false;
         look = null;
       }
+      if (focusing.current && studio?.autoIdle) lastAwake = now;
       const quiet = now - lastAwake;
       let sleep = quiet >= 30000 && (!preview || !!studio);
       let life = catMotion?.step({
@@ -1914,9 +1921,13 @@ export function DesktopPetCanvasRenderer({
       }}
     >
       <svg
-        viewBox="0 -68 320 368"
+        viewBox={closeup ? '49 -18 222 192' : '0 -68 320 368'}
         preserveAspectRatio="xMidYMax meet"
-        className="h-full w-full"
+        className={
+          closeup
+            ? 'h-full w-full [mask-image:linear-gradient(black_91%,transparent)] [&_[data-part=tail]]:invisible'
+            : 'h-full w-full'
+        }
         aria-label={`${t('pet.species.' + character)} · ${t('pet.name.' + character)}`}
       >
         <g

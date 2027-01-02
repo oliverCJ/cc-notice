@@ -1,3 +1,4 @@
+import { IrisDisk, type Tint } from './PetIris';
 import { memo } from 'react';
 import { Grain } from './catGrain';
 
@@ -361,10 +362,10 @@ export function FaceLight({ id, v }: { id: string; v: number }) {
     </>
   );
 }
-export function Iris({ id }: { id: string }) {
+export function Iris({ id, tint }: { id: string; tint: Tint }) {
   return (
     <g>
-      <circle r="20" fill={`url(#${id}iris)`} />
+      <IrisDisk r={20} fill={`url(#${id}iris)`} tint={tint} />
       {[0, 1].map((j) => (
         <path
           key={j}
@@ -374,7 +375,7 @@ export function Iris({ id }: { id: string }) {
             return `M${n(l * Math.cos(a))} ${n(l * Math.sin(a))}L${n(18 * Math.cos(a + 0.038))} ${n(17 * Math.sin(a + 0.038))}`;
           }).join('')}
           fill="none"
-          stroke={j ? '#fff6bd' : '#433222'}
+          stroke={j ? (tint?.[0] ?? '#fff6bd') : (tint?.[3] ?? '#433222')}
           strokeWidth=".53"
           opacity=".26"
         />

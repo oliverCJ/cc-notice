@@ -1,3 +1,5 @@
+import { EyePicker } from './EyePicker';
+import { hasEyes } from './petEyes';
 import { CalicoGallery } from './CalicoGallery';
 import { isCalico } from '@/domain/calicoPattern';
 import { useI18n } from '@/i18n';
@@ -19,6 +21,7 @@ import {
 } from './PetStudioStage';
 
 function swatch(value: PetCoat) {
+  if (value === 'mist') return 'linear-gradient(135deg,#bcb1a7 50%,#faf9f6 50%)';
   if (isDengpaoCoat(value))
     return value === 'lynx'
       ? 'linear-gradient(135deg,#725849 50%,#dfc9ad 50%)'
@@ -45,7 +48,11 @@ export function CoatPicker({
     return (
       <div
         aria-label={t('pet.colors')}
-        className={character === 'ginger' ? 'grid grid-cols-3 gap-3' : 'grid grid-cols-2 gap-3'}
+        className={
+          character === 'ginger' || character === 'dengpao'
+            ? 'grid grid-cols-3 gap-3'
+            : 'grid grid-cols-2 gap-3'
+        }
       >
         {coatOptions(character).map((value) => (
           <button
@@ -53,16 +60,16 @@ export function CoatPicker({
             type="button"
             aria-pressed={coat === value}
             onClick={() => select(value)}
-            className="relative flex min-w-0 flex-col items-center gap-2 rounded-2xl border border-transparent bg-muted/60 px-2 py-3 text-sm font-medium transition-colors hover:bg-accent aria-pressed:border-teal-600 aria-pressed:bg-teal-500/10"
+            className="relative flex min-w-0 flex-col items-center gap-1 rounded-xl border border-transparent bg-muted/60 px-1 py-2 text-[13px] font-medium transition-colors hover:bg-accent aria-pressed:border-teal-600 aria-pressed:bg-teal-500/10"
           >
-            <span className="block h-24 w-full">
+            <span className="block h-[clamp(58px,8vh,84px)] w-full">
               <PetPortrait character={character} coat={value} />
             </span>
             {t('pet.coat.' + value)}
             {coat === value && (
               <Check
                 aria-hidden="true"
-                className="absolute right-2 top-2 size-5 rounded-full bg-teal-700 p-0.5 text-white"
+                className="absolute right-1.5 top-1.5 size-4 rounded-full bg-teal-700 p-0.5 text-white"
               />
             )}
           </button>
@@ -117,6 +124,8 @@ export function PetAppearance({
       : v;
   });
   const studio = useStudio(character);
+  const [focus, setFocus] = useState(false);
+  const detail = focus && active === 'look' && hasEyes(character);
   const [applied, setApplied] = useState(false);
   const [warning, setWarning] = useState(false);
   function change(next: PetReaction) {
@@ -138,7 +147,7 @@ export function PetAppearance({
       <div className="flex min-w-0 flex-col gap-3 lg:h-full lg:min-h-0">
         {builtin ? (
           <>
-            <PetStudioStage studio={studio} coat={coat} touch={touch} />
+            <PetStudioStage focus={detail} studio={studio} coat={coat} touch={touch} />
             <section className="rounded-2xl border bg-card p-3">
               <div className="mb-2 flex items-baseline justify-between">
                 <h2 className="font-semibold">{t('pet.studio.pets')}</h2>
@@ -151,6 +160,7 @@ export function PetAppearance({
                     key={id}
                     aria-pressed={character === id}
                     onClick={() => {
+                      setFocus(false);
                       choose(id);
                       studio.play('idle');
                     }}
@@ -191,7 +201,10 @@ export function PetAppearance({
                 role="tab"
                 aria-selected={active === name}
                 disabled={!builtin && i < 2}
-                onClick={() => open(name)}
+                onClick={() => {
+                  setFocus(false);
+                  open(name);
+                }}
                 className="flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 py-2 text-xs disabled:opacity-40 hover:bg-muted aria-selected:bg-teal-500/15 aria-selected:font-semibold aria-selected:text-teal-800 dark:aria-selected:text-teal-200"
               >
                 <Icon size={15} />
@@ -221,14 +234,27 @@ export function PetAppearance({
               {character === 'calico' ? (
                 <CalicoGallery library={library} />
               ) : coatOptions(character).length > 0 ? (
-                <CoatPicker portraits character={character} coat={coat} select={select} />
+                <>
+                  <h3 className="text-sm font-semibold">{t('pet.eyes.coat')}</h3>
+                  <CoatPicker portraits character={character} coat={coat} select={select} />
+                </>
               ) : (
-                <div className="flex flex-col items-center gap-2 rounded-2xl bg-muted/50 p-5 text-sm">
-                  <div className="h-32 w-full">
+                <div className="flex items-center gap-3 rounded-xl bg-teal-500/10 px-3 py-1.5 text-sm text-teal-700 dark:text-teal-200">
+                  <div className="h-12 w-16">
                     <PetPortrait character={character} coat={coat} />
                   </div>
                   {t('pet.species.' + character)}
+                  <Check className="ml-auto" size={15} />
                 </div>
+              )}
+              {hasEyes(character) && (
+                <EyePicker
+                  key={character}
+                  character={character}
+                  coat={coat}
+                  focus={detail}
+                  onFocus={() => setFocus(!detail)}
+                />
               )}
             </div>
           )}

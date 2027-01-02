@@ -1,3 +1,4 @@
+import { useIris } from './PetIris';
 import { RestFur } from './RestFur';
 import type { CalicoChoice } from '@/domain/calicoPattern';
 import { resolveCalico, MarkingDefs, Markings } from './CalicoMarkings';
@@ -36,6 +37,7 @@ export function CalicoPet({
   const custom = !!(random || natural);
   const grain = custom ? (ink ? -1 : -2) : v;
   const tail = coats[v];
+  const iris = useIris('calico');
   const id = useId().replace(/:/g, '');
   const paint = (name: string) => 'url(#' + id + name + ')';
   return (
@@ -422,7 +424,7 @@ export function CalicoPet({
                               fill="#332726"
                             />
                             <g clipPath={paint('eyeClip')}>
-                              <Iris id={id} />
+                              <Iris id={id} tint={iris(i ? 1 : -1)} />
                               <g transform={i ? 'scale(-1 1)' : undefined}>
                                 <g
                                   data-part="pupil"
@@ -438,14 +440,14 @@ export function CalicoPet({
                               </g>
                               <path
                                 d="M-15 1Q-11 14 3 12M-13 6L-10 7M-7 11L-6 9M6 11L5 9M12 7L10 6"
-                                stroke="#fff4b3"
+                                stroke={iris(i ? 1 : -1)?.[0] ?? '#fff4b3'}
                                 strokeWidth="1.2"
                                 opacity=".72"
                                 fill="none"
                               />
                               <path
                                 d="M-19 -5Q0 -21 18 -4Q3 -7 -7 -2Z"
-                                fill="#212029"
+                                fill={iris(i ? 1 : -1)?.[4] ?? '#212029'}
                                 opacity=".32"
                               />
                             </g>

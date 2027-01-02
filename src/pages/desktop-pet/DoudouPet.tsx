@@ -1,3 +1,4 @@
+import { IrisDisk, useIris, type Tint, silverIris } from './PetIris';
 import { RestFur } from './RestFur';
 import { Ear, Tail } from './catFur';
 import { ShoulderBloom } from './ShoulderBloom';
@@ -5,7 +6,15 @@ import { useId } from 'react';
 import { PetDesk } from './PetDesk';
 
 // 眼缘和虹膜固定在眼眶里，只有深瞳与高光跟随；头部倾斜不改变眼线厚度。
-function SilverEye({ side, paint }: { side: -1 | 1; paint: (part: string) => string }) {
+function SilverEye({
+  side,
+  paint,
+  tint,
+}: {
+  tint: Tint;
+  side: -1 | 1;
+  paint: (part: string) => string;
+}) {
   return (
     <g transform={`translate(${160 + 34 * side} 83)`}>
       <g data-part={side < 0 ? 'eyeL' : 'eyeR'}>
@@ -18,15 +27,19 @@ function SilverEye({ side, paint }: { side: -1 | 1; paint: (part: string) => str
                 d="M-22 -9Q-20 -9 -17 -11C-9 -21 6 -20 14 -13C20 -8 19 -1 20 6Q20 9 21 12Q18 10 15 12C1 21 -18 16 -22 -9Z"
                 fill="#221f23"
               />
-              <circle r="21" fill={paint('iris')} clipPath={paint('irisClip')} />
+              <IrisDisk r={21} fill={paint('iris')} tint={tint} clipPath={paint('irisClip')} />
               <g clipPath={paint('irisClip')}>
-                <path d="M-22 -2Q-3 -23 22 -4V-25H-23Z" fill="#29272a" opacity=".5" />
+                <path
+                  d="M-22 -2Q-3 -23 22 -4V-25H-23Z"
+                  fill={tint?.[4] ?? '#29272a'}
+                  opacity=".5"
+                />
                 {Array.from({ length: 15 }, (_, i) => (
                   <path
                     key={i}
                     d="M0 14L.6 18"
                     transform={`rotate(${i * 12 - 78})`}
-                    stroke="#fff2b3"
+                    stroke={tint?.[0] ?? '#fff2b3'}
                     opacity=".32"
                     strokeWidth=".8"
                   />
@@ -50,7 +63,7 @@ function SilverEye({ side, paint }: { side: -1 | 1; paint: (part: string) => str
               </g>
               <path
                 d="M-14 6Q-7 15 6 12"
-                stroke="#ffeca4"
+                stroke={tint?.[0] ?? '#ffeca4'}
                 opacity=".57"
                 strokeWidth="1.1"
                 fill="none"
@@ -98,6 +111,7 @@ export function DoudouPet({
   shoulder?: boolean;
   body: React.Ref<SVGPathElement>;
 }) {
+  const iris = useIris('doudou');
   const id = useId().replace(/:/g, '');
   const paint = (n: string) => `url(#${id}${n})`;
   return (
@@ -128,10 +142,10 @@ export function DoudouPet({
           <stop offset="1" stopColor="#99808a" />
         </radialGradient>
         <radialGradient id={id + 'iris'} cx=".49" cy=".88" r=".9">
-          <stop offset="0" stopColor="#ebdb99" />
-          <stop offset="0.44" stopColor="#b7b56a" />
-          <stop offset="0.76" stopColor="#818a50" />
-          <stop offset="1" stopColor="#413e25" />
+          <stop offset="0" stopColor={silverIris[0]} />
+          <stop offset="0.44" stopColor={silverIris[1]} />
+          <stop offset="0.76" stopColor={silverIris[2]} />
+          <stop offset="1" stopColor={silverIris[3]} />
         </radialGradient>
         <radialGradient id={id + 'glass'} cx=".49" cy=".04" r=".64">
           <stop offset="0" stopColor="#46504c" />
@@ -358,8 +372,8 @@ export function DoudouPet({
                     <path d="M6 104Q11 95 8 83L6 90L5 77L0 96Z" fill="#c5b9ae" opacity=".16" />
                   </g>
                 ))}
-                <SilverEye side={-1} paint={paint} />
-                <SilverEye side={1} paint={paint} />
+                <SilverEye tint={iris(-1)} side={-1} paint={paint} />
+                <SilverEye tint={iris(1)} side={1} paint={paint} />
                 <g data-part="muzzle">
                   <g data-part="silverSnout" transform="translate(0 3)">
                     {/* 开口和舌头只在 W 下缘显露，鼻下线与上唇在最前。 */}

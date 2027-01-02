@@ -1600,93 +1600,100 @@ test.each(['calico', 'doudou', 'ginger', 'dengpao'] as const)(
   }
 );
 
-test.each(['lynx', 'bicolor'] as const)('灯泡 %s：慢眨眼、三舔、揣爪和触鼠后回正', (coat) => {
-  const key = 'cc-notice.pet.character',
-    prev = localStorage.getItem(key);
-  localStorage.setItem(key, 'dengpao');
-  vi.useFakeTimers({
-    toFake: [
-      'performance',
-      'requestAnimationFrame',
-      'cancelAnimationFrame',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  });
-  listenMock.mockReset().mockResolvedValue(vi.fn());
-  const state = createDesktopPetRuntime();
-  const { container, unmount, rerender } = render(
-    <DesktopPetCanvasRenderer runtime={state} coat={coat} />
-  );
-  const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
-  const emit = (payload: object) => listenMock.mock.calls[0][1]({ payload });
-  const move = () => emit({ type: 'pointer-target', normalizedX: -0.9, normalizedY: 0.3 });
-  const advance = (ms: number) =>
-    act(() => {
-      vi.advanceTimersByTime(ms);
+test.each(['lynx', 'bicolor', 'mist'] as const)(
+  '灯泡 %s：慢眨眼、三舔、揣爪和触鼠后回正',
+  (coat) => {
+    const key = 'cc-notice.pet.character',
+      prev = localStorage.getItem(key);
+    localStorage.setItem(key, 'dengpao');
+    vi.useFakeTimers({
+      toFake: [
+        'performance',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'setTimeout',
+        'clearTimeout',
+      ],
     });
-  try {
-    advance(1800);
-    expect(part('left')).toHaveAttribute('transform', 'translate(10 0)');
-    expect(part('right')).toHaveAttribute('transform', 'translate(-14 0)');
-    const home = part('ruff').getAttribute('transform');
-    advance(2900);
-    let blink = 0;
-    for (let i = 0; i < 60; i++) {
-      advance(16);
-      if (part('closedEye').getAttribute('opacity') === '1') blink++;
-    }
-    expect(blink).toBeGreaterThan(5);
-    expect(part('openEye')).toHaveAttribute('opacity', '1');
-    advance(1700);
-    let strokes = 0,
-      visible = false;
-    for (let i = 0; i < 420; i++) {
-      advance(16);
-      const tongue = part('tongue');
-      const active = tongue.getAttribute('opacity') === '1';
-      if (active) {
-        if (!visible) strokes++;
-        expect(tongue.getAttribute('transform')).toMatch(/^translate\(0 119\) scale/);
-        expect(part('pawInFront')).toHaveAttribute('display', 'inline');
+    listenMock.mockReset().mockResolvedValue(vi.fn());
+    // 固定本组自然行为的随机源，避免后续随机眨眼覆盖 5660ms 的慢眨回正采样。
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const state = createDesktopPetRuntime();
+    const { container, unmount, rerender } = render(
+      <DesktopPetCanvasRenderer runtime={state} coat={coat} />
+    );
+    const part = (name: string) => container.querySelector(`[data-part=${name}]`)!;
+    const emit = (payload: object) => listenMock.mock.calls[0][1]({ payload });
+    const move = () => emit({ type: 'pointer-target', normalizedX: -0.9, normalizedY: 0.3 });
+    const advance = (ms: number) =>
+      act(() => {
+        vi.advanceTimersByTime(ms);
+      });
+    try {
+      expect(container.firstElementChild).toHaveAttribute('data-coat', coat);
+      advance(1800);
+      expect(part('left')).toHaveAttribute('transform', 'translate(10 0)');
+      expect(part('right')).toHaveAttribute('transform', 'translate(-14 0)');
+      const home = part('ruff').getAttribute('transform');
+      advance(2900);
+      let blink = 0;
+      for (let i = 0; i < 60; i++) {
+        advance(16);
+        if (part('closedEye').getAttribute('opacity') === '1') blink++;
       }
-      visible = active;
+      expect(blink).toBeGreaterThan(5);
+      expect(part('openEye')).toHaveAttribute('opacity', '1');
+      advance(1700);
+      let strokes = 0,
+        visible = false;
+      for (let i = 0; i < 420; i++) {
+        advance(16);
+        const tongue = part('tongue');
+        const active = tongue.getAttribute('opacity') === '1';
+        if (active) {
+          if (!visible) strokes++;
+          expect(tongue.getAttribute('transform')).toMatch(/^translate\(0 119\) scale/);
+          expect(part('pawInFront')).toHaveAttribute('display', 'inline');
+        }
+        visible = active;
+      }
+      expect(strokes).toBe(3);
+      advance(17200);
+      expect(part('closedEye')).toHaveAttribute('opacity', '1');
+      expect(part('ruff').getAttribute('transform')).not.toBe(home);
+      expect(part('toesL')).toHaveAttribute('opacity', '0');
+      move();
+      advance(780);
+      expect(part('openEye')).toHaveAttribute('opacity', '1');
+      expect(part('pawInFront')).toHaveAttribute('display', 'none');
+      move();
+      advance(680);
+      expect(
+        Number(
+          part('left')
+            .getAttribute('transform')!
+            .match(/-?[\d.]+/)![0]
+        ) + 112
+      ).toBeCloseTo(30, 0);
+      rerender(<DesktopPetCanvasRenderer runtime={{ ...state, phase: 'done' }} coat={coat} />);
+      advance(600);
+      for (const n of ['pad', 'padR', 'openEye', 'mouth'])
+        expect(part(n)).toHaveAttribute('opacity', '1');
+      rerender(<DesktopPetCanvasRenderer runtime={state} coat={coat} reducedMotion />);
+      advance(650);
+      expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
+      expect(part('slowLid')).toHaveAttribute('transform', '');
+    } finally {
+      rng.mockRestore();
+      unmount();
+      vi.useRealTimers();
+      if (prev === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, prev);
     }
-    expect(strokes).toBe(3);
-    advance(17200);
-    expect(part('closedEye')).toHaveAttribute('opacity', '1');
-    expect(part('ruff').getAttribute('transform')).not.toBe(home);
-    expect(part('toesL')).toHaveAttribute('opacity', '0');
-    move();
-    advance(780);
-    expect(part('openEye')).toHaveAttribute('opacity', '1');
-    expect(part('pawInFront')).toHaveAttribute('display', 'none');
-    move();
-    advance(680);
-    expect(
-      Number(
-        part('left')
-          .getAttribute('transform')!
-          .match(/-?[\d.]+/)![0]
-      ) + 112
-    ).toBeCloseTo(30, 0);
-    rerender(<DesktopPetCanvasRenderer runtime={{ ...state, phase: 'done' }} coat={coat} />);
-    advance(600);
-    for (const n of ['pad', 'padR', 'openEye', 'mouth'])
-      expect(part(n)).toHaveAttribute('opacity', '1');
-    rerender(<DesktopPetCanvasRenderer runtime={state} coat={coat} reducedMotion />);
-    advance(650);
-    expect(part('hindLegs')).toHaveAttribute('visibility', 'hidden');
-    expect(part('slowLid')).toHaveAttribute('transform', '');
-  } finally {
-    unmount();
-    vi.useRealTimers();
-    if (prev === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, prev);
   }
-});
+);
 
-test.each(['lynx', 'bicolor'] as const)(
+test.each(['lynx', 'bicolor', 'mist'] as const)(
   '灯泡 %s：歪头与点头带动肩胸，围脖随身体而非独立旋转',
   (coat) => {
     const choice = vi.spyOn(selection, 'useCharacter').mockReturnValue(['dengpao', vi.fn()]);

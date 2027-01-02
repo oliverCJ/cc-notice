@@ -205,6 +205,26 @@ test.each([true, false])('花卷菜单切换精选、随机并收藏，原生菜
       expect(item?.action).toBeDefined();
       act(() => item!.action!());
     };
+    const iris = () =>
+      ['eyeL', 'eyeR'].map((part) => {
+        const id = view.container
+          .querySelector(`[data-part=${part}] circle`)!
+          .getAttribute('fill')!
+          .slice(5, -1);
+        return document.getElementById(id)!.children[1].getAttribute('stop-color');
+      });
+    await use('冰蓝');
+    expect(iris()).toEqual(['#87c1e0', '#87c1e0']);
+    const pref = 'cc-notice.pet.eyes.calico';
+    localStorage.setItem(
+      pref,
+      JSON.stringify({ split: false, both: 'ice', left: 'ice', right: 'amber', used: true })
+    );
+    fireEvent(window, new StorageEvent('storage', { key: pref }));
+    await use('启用异瞳');
+    expect(iris()).toEqual(['#87c1e0', '#f5cb72']);
+    await use('交换左右眼');
+    expect(iris()).toEqual(['#f5cb72', '#87c1e0']);
     await use('经典三花');
     expect(localStorage.getItem('cc-notice.pet.coat.calico')).toBe('classic');
     await use('换一只');

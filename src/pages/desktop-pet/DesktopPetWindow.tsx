@@ -1,3 +1,4 @@
+import { eyeColors, hasEyes, useEyes } from './petEyes';
 import { QuickCalico } from './CalicoGallery';
 import { useI18n } from '@/i18n';
 import { availableCharacters, useCharacter } from './characters';
@@ -45,6 +46,28 @@ export function DesktopPetWindow({
   const [character, choose] = useCharacter();
   const [coat, select, library] = useCoat(character);
   const colors = coatOptions(character);
+  const eyes = useEyes(character);
+  const eyeItems = eyeColors.map((value) => ({
+    text: t('pet.eyes.' + value),
+    checked: !eyes.state.split && eyes.state.both === value,
+    action: () => {
+      eyes.choose(value);
+    },
+  }));
+  const toggleEyes = {
+    text: t('pet.eyes.enable'),
+    checked: eyes.state.split,
+    action: () => {
+      eyes.toggle();
+    },
+  };
+  const swapEyes = {
+    text: t('pet.eyes.exchange'),
+    enabled: eyes.state.split,
+    action: () => {
+      eyes.swap();
+    },
+  };
   const builtin = rendererMode === 'canvas-procedural';
   const touchEnabled = usePetTouch();
   // 只在真实、可见的内置窗口启用局部跟踪；舞台和插件不向原生层订阅。
@@ -78,6 +101,14 @@ export function DesktopPetWindow({
             action: () => select(id),
           })),
         },
+        ...(hasEyes(character)
+          ? [
+              {
+                text: t('pet.eyes.menu'),
+                items: [...eyeItems, { item: 'Separator' as const }, toggleEyes, swapEyes],
+              },
+            ]
+          : []),
         ...(character === 'calico'
           ? [
               { text: t('pet.gallery.shuffle'), action: library.random },
@@ -174,6 +205,35 @@ export function DesktopPetWindow({
               {character === 'calico' && <QuickCalico library={library} />}
               {colors.length > 0 && (
                 <CoatPicker character={character} coat={coat} select={select} />
+              )}
+              {hasEyes(character) && (
+                <section
+                  aria-label={t('pet.eyes.menu')}
+                  className="mt-1 border-t border-neutral-700 pt-1.5 text-[11px]"
+                >
+                  <strong className="px-1.5 text-neutral-300">{t('pet.eyes.menu')}</strong>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {[...eyeItems, toggleEyes].map((item) => (
+                      <button
+                        type="button"
+                        key={item.text}
+                        className="rounded-full border border-transparent px-1.5 py-1 hover:bg-slate-400/20 aria-pressed:border-current"
+                        aria-pressed={item.checked}
+                        onClick={item.action}
+                      >
+                        {item.text}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      disabled={!swapEyes.enabled}
+                      className="rounded-full px-1.5 py-1 hover:bg-slate-400/20 disabled:opacity-40"
+                      onClick={swapEyes.action}
+                    >
+                      {swapEyes.text}
+                    </button>
+                  </div>
+                </section>
               )}
             </div>
           ) : (

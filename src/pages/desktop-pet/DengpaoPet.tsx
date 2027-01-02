@@ -1,8 +1,9 @@
+import { IrisDisk, useIris, palettes } from './PetIris';
 import { useId } from 'react';
 import { PetDesk } from './PetDesk';
 import type { DengpaoCoat } from './petCoat';
 
-const ink = '#685958';
+import { MistFace, mistColors } from './DengpaoMist';
 const sides = [-1, 1] as const;
 const mirror = (side: number) => (side < 0 ? undefined : 'translate(320 0) scale(-1 1)');
 const head =
@@ -30,19 +31,43 @@ const earHair = Array.from(
 export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; coat: DengpaoCoat }) {
   const id = useId().replace(/:/g, '');
   const paint = (name: string) => `url(#${id}${name})`;
-  const bi = coat === 'bicolor';
+  // 两款雾银共用白鼻梁和长毛层，眼色只影响虹膜和反光。
+  const mist = coat === 'mist';
+  const iris = useIris('dengpao');
+  const bi = coat !== 'lynx';
+  const ink = mist ? '#918888' : '#685958';
   const colors = [
-    ['snow', 0.48, 0.4, 0.68, ['#fffef9', '#fffaf2', '#eee5dc', '#c5b6ac']],
-    ['ruff', 0.49, 0.53, 0.67, ['#fffffa', '#fffaf2', '#f7f0e7', '#d5c9be', '#ab9d98']],
-    ['coat', 0.45, 0.68, 0.68, ['#fcf2dd', '#eee1ce', '#baa69a', '#827372']],
+    [
+      'snow',
+      0.48,
+      0.4,
+      0.68,
+      mist ? mistColors.snow : ['#fffef9', '#fffaf2', '#eee5dc', '#c5b6ac'],
+    ],
+    [
+      'ruff',
+      0.49,
+      0.53,
+      0.67,
+      mist ? mistColors.ruff : ['#fffffa', '#fffaf2', '#f7f0e7', '#d5c9be', '#ab9d98'],
+    ],
+    [
+      'coat',
+      0.45,
+      0.68,
+      0.68,
+      mist ? mistColors.coat : ['#fcf2dd', '#eee1ce', '#baa69a', '#827372'],
+    ],
     [
       'fur',
       0.5,
       0.25,
       0.74,
-      bi
-        ? ['#fff9ef', '#f3eae0', '#d5c7bf', '#9d8e8c']
-        : ['#cbb196', '#ddc5a8', '#eee1ce', '#d1bda8'],
+      mist
+        ? mistColors.fur
+        : bi
+          ? ['#fff9ef', '#f3eae0', '#d5c7bf', '#9d8e8c']
+          : ['#cbb196', '#ddc5a8', '#eee1ce', '#d1bda8'],
     ],
     ['brow', 0.5, 0.25, 0.67, ['#45383a', '#5b4945', '#927566', '#c5aa8d']],
     [
@@ -54,16 +79,26 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
         ? ['#342f36', '#493f43', '#645454', '#94807a']
         : ['#493637', '#6f564b', '#aa866a', '#dcc3a5'],
     ],
-    ['plume', 0.48, 0.23, 0.81, ['#ab958a', '#796665', '#52474c', '#392f36']],
-    ['ear', 0.47, 0.72, 0.67, ['#f4d6bf', '#cb9e8c', '#84645d', '#43363b']],
-    ['blue', 0.51, 0.94, 0.86, ['#c6f3ff', '#87c1e0', '#527d9e', '#2b4861', '#152134']],
+    [
+      'plume',
+      0.48,
+      0.23,
+      0.81,
+      mist ? mistColors.plume : ['#ab958a', '#796665', '#52474c', '#392f36'],
+    ],
+    ['ear', 0.47, 0.72, 0.67, mist ? mistColors.ear : ['#f4d6bf', '#cb9e8c', '#84645d', '#43363b']],
+    ['blue', 0.51, 0.94, 0.86, palettes.ice],
     ['pupil', 0.3, 0.06, 0.82, ['#3c4958', '#182437', '#101624', '#080e19']],
     [
       'nose',
       0.45,
       0.27,
       0.73,
-      bi ? ['#ffd6c7', '#ef9d94', '#b86367'] : ['#fdd1ae', '#d4997d', '#965b54'],
+      mist
+        ? mistColors.nose
+        : bi
+          ? ['#ffd6c7', '#ef9d94', '#b86367']
+          : ['#fdd1ae', '#d4997d', '#965b54'],
     ],
   ] as const;
   return (
@@ -84,7 +119,7 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
         <linearGradient id={id + 'lock'} x2=".34" y2="1">
           <stop stopColor="#fffcf5" />
           <stop offset=".65" stopColor="#f6eee3" />
-          <stop offset="1" stopColor="#cabcaf" />
+          <stop offset="1" stopColor={mist ? '#d2d0d1' : '#cabcaf'} />
         </linearGradient>{' '}
         <linearGradient id={id + 'shade'} x2="0" y2="1">
           <stop stopColor="#645353" stopOpacity="0" />
@@ -101,9 +136,9 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
             x2="0"
             y2="47"
           >
-            <stop stopColor="#b5a098" />
-            <stop offset=".36" stopColor="#b9a399" />
-            <stop offset=".65" stopColor={bi ? '#dac8bd' : '#b69d88'} />
+            <stop stopColor={mist ? '#ddd9d5' : '#b5a098'} />
+            <stop offset=".36" stopColor={mist ? '#f4f1ec' : '#b9a399'} />
+            <stop offset=".65" stopColor={mist ? '#fbfaf7' : bi ? '#dac8bd' : '#b69d88'} />
             <stop offset=".78" stopColor="#f7f0e7" />
             <stop offset="1" stopColor="#fffaf1" />
           </linearGradient>
@@ -133,17 +168,17 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
           <path
             d="M186 205C219 225 242 179 249 145L251 153C252 111 286 102 302 125Q309 134 299 155L305 150Q307 167 300 179L305 175C298 206 266 225 229 222Z"
             fill={paint('plume')}
-            stroke="#443840"
+            stroke={mist ? '#827977' : '#443840'}
             strokeWidth="1.7"
           />
           <path
             d="M217 214C264 201 247 114 291 120Q274 122 269 149L276 140Q258 193 235 211M244 214Q285 192 288 147Q298 162 282 183L293 176Q278 205 244 214"
-            fill="#e7cab2"
+            fill={mist ? '#fffaf4' : '#e7cab2'}
             opacity=".28"
           />
           <path
             d="M240 209C278 178 261 137 291 123Q276 138 278 152L282 145Q273 186 240 209M269 210Q288 204 298 179Q279 201 269 210"
-            fill="#211f2b"
+            fill={mist ? '#978d87' : '#211f2b'}
             opacity=".4"
           />
         </g>
@@ -205,7 +240,12 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
       <g data-part="seated">
         <g data-part="torso">
           <g data-part="ruff" transform="translate(160 -8) scale(1 .89) translate(-160 0)">
-            <path d={scarf} fill={paint('ruff')} stroke="#ad9d92" strokeWidth="1.15" />
+            <path
+              d={scarf}
+              fill={paint('ruff')}
+              stroke={mist ? '#b9b5b3' : '#ad9d92'}
+              strokeWidth="1.15"
+            />
             <g clipPath={paint('mane')}>
               {sides.map((side) => (
                 <g key={side} transform={mirror(side)}>
@@ -253,7 +293,7 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
                 <path
                   d="M87 78Q76 57 80 32L77 36Q79 24 82 14L81 5L85 10L85 -2L89 7L91 3L93 8C103 9 124 25 136 46Z"
                   fill={paint('plume')}
-                  stroke="#52464a"
+                  stroke={mist ? '#897d78' : '#52464a'}
                   strokeWidth="1.55"
                 />
                 <path d="M90 66Q80 36 89 13Q107 21 124 46Z" fill={paint('ear')} />
@@ -269,60 +309,66 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
           <path d={head} fill={paint('fur')} stroke={paint('chin')} strokeWidth="1.5" />
           <g clipPath={paint('skull')}>
             <g data-part="markings">
-              <path
-                d="M79 34Q161 -8 242 34Q196 36 179 91L162 113L138 92Q118 36 79 34"
-                fill={paint('brow')}
-                opacity={bi ? 0.34 : 0.55}
-              />
-              {sides.map((side) => (
-                <g key={side} transform={mirror(side)}>
-                  <path
-                    d="M73 78Q95 74 107 61Q131 42 153 62L163 92L154 111Q127 116 110 111L115 115Q94 110 81 95L91 97Z"
-                    fill={paint('mask')}
-                    opacity={bi ? 0.94 : 0.75}
-                  />
-                  <path
-                    d="M79 90Q101 95 119 89Q102 98 91 99L95 102L73 96M76 109Q108 115 130 102Q117 113 89 117L96 120L75 118"
-                    fill="#fff3df"
-                    opacity=".33"
-                  />
-                  {!bi && (
-                    <>
-                      <path
-                        d="M118 27Q131 34 139 72L135 66Q129 42 118 27M135 23Q150 38 151 65L146 57L147 68Q144 44 135 23M150 24Q157 36 160 72L153 50L152 57Z"
-                        fill="#483738"
-                        opacity=".54"
-                      />
-                      <path
-                        d="M98 65Q114 64 130 70L126 65L133 66Q117 56 98 65M136 38Q145 62 145 74L140 62L142 71L134 56"
-                        fill="#f5d6ae"
-                        opacity=".32"
-                      />
-                      <path
-                        d="M104 73Q113 75 124 80L112 80L114 83L97 75M94 106Q109 106 130 99Q116 106 99 109L105 107"
-                        fill="#5a4039"
-                        opacity=".66"
-                      />
-                    </>
-                  )}
-                </g>
-              ))}
-              {bi ? (
-                <path
-                  d="M110 124C122 109 139 103 145 82Q148 68 156 58L155 62L161 45Q167 54 170 64L171 62Q177 93 209 112L224 147H99Z"
-                  fill={paint('snow')}
-                />
+              {mist ? (
+                <MistFace id={id} />
               ) : (
-                <path
-                  d="M138 62Q159 34 181 62Q169 91 179 108L159 112L141 108Q151 93 138 62Z"
-                  fill={paint('brow')}
-                  opacity=".28"
-                />
-              )}{' '}
-              <path
-                d="M75 104Q96 118 117 111L114 108Q133 110 149 104L160 113L171 104Q188 109 207 108L203 111Q224 119 245 104L221 148L161 159L104 149Z"
-                fill={paint('ruff')}
-              />
+                <>
+                  <path
+                    d="M79 34Q161 -8 242 34Q196 36 179 91L162 113L138 92Q118 36 79 34"
+                    fill={paint('brow')}
+                    opacity={bi ? 0.34 : 0.55}
+                  />
+                  {sides.map((side) => (
+                    <g key={side} transform={mirror(side)}>
+                      <path
+                        d="M73 78Q95 74 107 61Q131 42 153 62L163 92L154 111Q127 116 110 111L115 115Q94 110 81 95L91 97Z"
+                        fill={paint('mask')}
+                        opacity={bi ? 0.94 : 0.75}
+                      />
+                      <path
+                        d="M79 90Q101 95 119 89Q102 98 91 99L95 102L73 96M76 109Q108 115 130 102Q117 113 89 117L96 120L75 118"
+                        fill="#fff3df"
+                        opacity=".33"
+                      />
+                      {!bi && (
+                        <>
+                          <path
+                            d="M118 27Q131 34 139 72L135 66Q129 42 118 27M135 23Q150 38 151 65L146 57L147 68Q144 44 135 23M150 24Q157 36 160 72L153 50L152 57Z"
+                            fill="#483738"
+                            opacity=".54"
+                          />
+                          <path
+                            d="M98 65Q114 64 130 70L126 65L133 66Q117 56 98 65M136 38Q145 62 145 74L140 62L142 71L134 56"
+                            fill="#f5d6ae"
+                            opacity=".32"
+                          />
+                          <path
+                            d="M104 73Q113 75 124 80L112 80L114 83L97 75M94 106Q109 106 130 99Q116 106 99 109L105 107"
+                            fill="#5a4039"
+                            opacity=".66"
+                          />
+                        </>
+                      )}
+                    </g>
+                  ))}
+                  {bi ? (
+                    <path
+                      d="M110 124C122 109 139 103 145 82Q148 68 156 58L155 62L161 45Q167 54 170 64L171 62Q177 93 209 112L224 147H99Z"
+                      fill={paint('snow')}
+                    />
+                  ) : (
+                    <path
+                      d="M138 62Q159 34 181 62Q169 91 179 108L159 112L141 108Q151 93 138 62Z"
+                      fill={paint('brow')}
+                      opacity=".28"
+                    />
+                  )}{' '}
+                  <path
+                    d="M75 104Q96 118 117 111L114 108Q133 110 149 104L160 113L171 104Q188 109 207 108L203 111Q224 119 245 104L221 148L161 159L104 149Z"
+                    fill={paint('ruff')}
+                  />
+                </>
+              )}
               {forehead.map((d, i) => (
                 <path
                   key={i}
@@ -351,73 +397,83 @@ export function DengpaoPet({ body, coat }: { body: React.Ref<SVGPathElement>; co
           ))}
           <path d={head} fill="none" stroke={paint('chin')} strokeWidth="1.15" />
           <g data-part="face">
-            {sides.map((side) => (
-              <g key={side} transform={`translate(${160 + 33 * side} 84)`}>
-                <g data-part={side < 0 ? 'eyeL' : 'eyeR'}>
-                  <g transform={`scale(${-side} 1)`}>
-                    <path
-                      data-part="closedEye"
-                      d="M-16 -1Q-4 11 14 4"
-                      fill="none"
-                      stroke="#241c23"
-                      opacity="0"
-                      strokeWidth="3"
-                    />
-                    <g data-part="openEye" clipPath={paint('lids')}>
-                      <g data-part="slowLid">
-                        <path
-                          d="M-22 -9Q-18 -7 -14 -10C-5 -15 10 -11 16 -2Q18 1 17 11L14 10C0 17 -16 10 -20 -5Z"
-                          fill="#2c2225"
-                        />
-                        <g clipPath={paint('orb')}>
-                          <circle r="22" fill={paint('blue')} />
-                          {Array.from({ length: 19 }, (_, i) => (
-                            <path
-                              key={i}
-                              d="M0 9V16"
-                              transform={`rotate(${i * 10 - 90})`}
-                              stroke="#dbf9ff"
-                              opacity=".32"
-                              strokeWidth=".75"
-                            />
-                          ))}
-                          <g transform={`scale(${-side} 1)`}>
-                            <g
-                              data-part="pupil"
-                              data-testid={
-                                side < 0
-                                  ? 'desktop-pet-canvas-eye-left'
-                                  : 'desktop-pet-canvas-eye-right'
-                              }
-                            >
-                              <ellipse rx="10" ry="12.2" fill={paint('pupil')} />
-                              <ellipse cx="-5" cy="-4.7" rx="2.8" ry="2.1" fill="#fff" />
-                              <circle cx="4" cy="4" r="1.05" fill="#d1eeff" />
+            {sides.map((side) => {
+              const tint = iris(side);
+              // 蓝眼和橄榄金沿用雾银旧版的高光、睑影，左右独立处理。
+              const gold = tint === palettes.olive;
+              const custom = tint !== palettes.ice && !gold ? tint : undefined;
+              return (
+                <g key={side} transform={`translate(${160 + 33 * side} 84)`}>
+                  <g data-part={side < 0 ? 'eyeL' : 'eyeR'}>
+                    <g transform={`scale(${-side} 1)`}>
+                      <path
+                        data-part="closedEye"
+                        d="M-16 -1Q-4 11 14 4"
+                        fill="none"
+                        stroke="#241c23"
+                        opacity="0"
+                        strokeWidth="3"
+                      />
+                      <g data-part="openEye" clipPath={paint('lids')}>
+                        <g data-part="slowLid">
+                          <path
+                            d="M-22 -9Q-18 -7 -14 -10C-5 -15 10 -11 16 -2Q18 1 17 11L14 10C0 17 -16 10 -20 -5Z"
+                            fill="#2c2225"
+                          />
+                          <g clipPath={paint('orb')}>
+                            <IrisDisk r={22} fill={paint('blue')} tint={tint} />
+                            {Array.from({ length: 19 }, (_, i) => (
+                              <path
+                                key={i}
+                                d="M0 9V16"
+                                transform={`rotate(${i * 10 - 90})`}
+                                stroke={custom?.[0] ?? (gold ? '#fff3b6' : '#dbf9ff')}
+                                opacity=".32"
+                                strokeWidth=".75"
+                              />
+                            ))}
+                            <g transform={`scale(${-side} 1)`}>
+                              <g
+                                data-part="pupil"
+                                data-testid={
+                                  side < 0
+                                    ? 'desktop-pet-canvas-eye-left'
+                                    : 'desktop-pet-canvas-eye-right'
+                                }
+                              >
+                                <ellipse rx="10" ry="12.2" fill={paint('pupil')} />
+                                <ellipse cx="-5" cy="-4.7" rx="2.8" ry="2.1" fill="#fff" />
+                                <circle cx="4" cy="4" r="1.05" fill="#d1eeff" />
+                              </g>
                             </g>
+                            <path
+                              d="M-20 -2Q0 -11 19 3V-16H-22Z"
+                              opacity=".33"
+                              fill={custom?.[4] ?? (gold ? '#31291c' : '#081223')}
+                            />
                           </g>
-                          <path d="M-20 -2Q0 -11 19 3V-16H-22Z" opacity=".33" fill="#081223" />
+                          <path
+                            d="M-16 1Q-6 17 12 11"
+                            stroke={custom?.[0] ?? '#fbdfb6'}
+                            opacity=".9"
+                            strokeWidth="1.45"
+                            fill="none"
+                          />
                         </g>
-                        <path
-                          d="M-16 1Q-6 17 12 11"
-                          stroke="#fbdfb6"
-                          opacity=".9"
-                          strokeWidth="1.45"
-                          fill="none"
-                        />
                       </g>
+                      <path
+                        data-part="brow"
+                        d="M-14 -14Q-8 -17 7 -15"
+                        fill="none"
+                        stroke="#49363c"
+                        opacity="0"
+                        strokeWidth="2"
+                      />
                     </g>
-                    <path
-                      data-part="brow"
-                      d="M-14 -14Q-8 -17 7 -15"
-                      fill="none"
-                      stroke="#49363c"
-                      opacity="0"
-                      strokeWidth="2"
-                    />
                   </g>
                 </g>
-              </g>
-            ))}
+              );
+            })}
             <g data-part="muzzle">
               <g transform="translate(0 2)">
                 {sides.map((side) => (

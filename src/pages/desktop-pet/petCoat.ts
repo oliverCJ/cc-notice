@@ -1,3 +1,4 @@
+import { lampKey as dengpaoKey, migrateLamp } from './petEyes';
 import { isCalico, calicoPresets, type CalicoChoice } from '@/domain/calicoPattern';
 import { useCalicoLibrary } from './calicoLibrary';
 import { useEffect, useState } from 'react';
@@ -5,17 +6,17 @@ import { coats, coatKey, savedCoat, type Coat } from './RedPanda';
 import type { Character } from './characters';
 
 const gingerKey = 'cc-notice.pet.coat.ginger';
-const dengpaoKey = 'cc-notice.pet.coat.dengpao';
+
 const changeEvent = 'pet-coat';
 // 存储缺失或无效时与静态头像、动态画布共用第一个选项，不改写旧偏好。
 const gingerCoats = ['golden', 'orangeWhite', 'orangeTabby'] as const;
 export const defaultGingerCoat = gingerCoats[0];
 export type GingerCoat = (typeof gingerCoats)[number];
-const dengpaoCoats = ['lynx', 'bicolor'] as const;
+const dengpaoCoats = ['lynx', 'bicolor', 'mist'] as const;
 export type DengpaoCoat = (typeof dengpaoCoats)[number];
 export type PetCoat = Coat | GingerCoat | DengpaoCoat | CalicoChoice;
 export function isDengpaoCoat(value: string | null): value is DengpaoCoat {
-  return value === 'lynx' || value === 'bicolor';
+  return dengpaoCoats.some((coat) => coat === value);
 }
 export function isGingerCoat(value: string | null): value is GingerCoat {
   return gingerCoats.some((coat) => coat === value);
@@ -28,7 +29,8 @@ export function coatOptions(character: Character): readonly PetCoat[] {
 }
 function savedCatCoat<T extends string>(key: string, options: readonly T[]): T {
   try {
-    const saved = localStorage.getItem(key);
+    const raw = localStorage.getItem(key);
+    const saved = key === dengpaoKey && (raw === 'mistBlue' || raw === 'mistGold') ? 'mist' : raw;
     return options.find((value) => value === saved) ?? options[0];
   } catch {
     return options[0];
@@ -42,11 +44,15 @@ export function useCoat(character: Character) {
   const [ginger, setGinger] = useState(() => savedCatCoat(gingerKey, gingerCoats));
   const [dengpao, setDengpao] = useState(() => savedCatCoat(dengpaoKey, dengpaoCoats));
   useEffect(() => {
+    migrateLamp();
     const sync = (event: Event) => {
       const key = event instanceof StorageEvent ? event.key : (event as CustomEvent<string>).detail;
       if (!key || key === coatKey) setPanda(savedCoat());
       if (!key || key === gingerKey) setGinger(savedCatCoat(gingerKey, gingerCoats));
-      if (!key || key === dengpaoKey) setDengpao(savedCatCoat(dengpaoKey, dengpaoCoats));
+      if (!key || key === dengpaoKey) {
+        migrateLamp();
+        setDengpao(savedCatCoat(dengpaoKey, dengpaoCoats));
+      }
     };
     window.addEventListener('storage', sync);
     window.addEventListener(changeEvent, sync);

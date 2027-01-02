@@ -1,3 +1,4 @@
+import { IrisDisk, type Tint } from './PetIris';
 import type { GingerCoat } from './petCoat';
 export const looks: Record<
   GingerCoat,
@@ -252,7 +253,7 @@ export function CoatNap({ coat }: { coat: GingerCoat }) {
     </>
   );
 }
-export function JuziEye({ id, side }: { id: string; side: -1 | 1 }) {
+export function JuziEye({ id, side, tint }: { tint: Tint; id: string; side: -1 | 1 }) {
   const p = (k: string) => `url(#${id + k})`;
   return (
     <g transform={`translate(${160 + 32.5 * side} 84)`}>
@@ -264,13 +265,13 @@ export function JuziEye({ id, side }: { id: string; side: -1 | 1 }) {
               fill="#241c18"
             />
             <g clipPath={p('orb')}>
-              <circle r="21" fill={p('eye')} />
+              <IrisDisk r={21} fill={p('eye')} tint={tint} />
               {Array.from({ length: 21 }, (_, i) => (
                 <path
                   key={i}
                   d={`M0 ${10 + (i % 4)}l.4 6`}
                   transform={`rotate(${i * 9 - 90})`}
-                  stroke={i % 3 ? '#ffef9f' : '#474218'}
+                  stroke={i % 3 ? (tint?.[0] ?? '#ffef9f') : (tint?.[3] ?? '#474218')}
                   opacity=".35"
                   strokeWidth=".65"
                 />
@@ -291,12 +292,12 @@ export function JuziEye({ id, side }: { id: string; side: -1 | 1 }) {
                   </g>
                 </g>
               </g>
-              <path d="M-22 -5Q-3 -14 21 2V-23H-22Z" fill="#221a15" opacity=".31" />
+              <path d="M-22 -5Q-3 -14 21 2V-23H-22Z" fill={tint?.[4] ?? '#221a15'} opacity=".31" />
             </g>
             <path d="M-21 -10Q-9 -20 7 -15Q-7 -17 -21 -8" fill="#352019" />
             <path
               d="M-14 6Q-8 16 6 13"
-              stroke="#fff5bc"
+              stroke={tint?.[0] ?? '#fff5bc'}
               strokeWidth="1.2"
               opacity=".58"
               fill="none"

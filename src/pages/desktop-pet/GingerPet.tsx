@@ -1,3 +1,4 @@
+import { useIris } from './PetIris';
 import { RestFur } from './RestFur';
 import { looks, JuziEye, FaceFur, CoatNap, Pigment, Pads } from './GingerFur';
 import type { GingerCoat } from './petCoat';
@@ -23,6 +24,7 @@ export function GingerPet({
   body: React.Ref<SVGPathElement>;
   coat: GingerCoat;
 }) {
+  const iris = useIris('ginger');
   const id = useId().replace(/:/g, '');
   const paint = (name: string) => `url(#${id}${name})`;
   const c = looks[coat],
@@ -249,7 +251,7 @@ export function GingerPet({
           <path d={face} fill="none" stroke={stroke} strokeWidth="1.35" opacity=".92" />
           <g data-part="face">
             {sides.map((side) => (
-              <JuziEye key={side} id={id} side={side} />
+              <JuziEye tint={iris(side)} key={side} id={id} side={side} />
             ))}
             <g data-part="muzzle">
               <Pads id={id} />
